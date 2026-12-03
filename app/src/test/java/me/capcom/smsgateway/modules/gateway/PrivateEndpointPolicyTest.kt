@@ -9,7 +9,7 @@ class PrivateEndpointPolicyTest {
     private val base = "https://sms-dev.example.invalid/mobile/v1"
 
     @Test fun canonicalEndpoint() {
-        for (url in listOf(base, "$1/", "HTTPS://SMS-DEV.EXAMPLE.INVALID:443/mobile/v1")) {
+        for (url in listOf(base, "$base/", "HTTPS://SMS-DEV.EXAMPLE.INVALID:443/mobile/v1")) {
             assertEquals(url, base, PrivateEndpointPolicy.validate(url, host))
         }
     }
@@ -22,10 +22,10 @@ class PrivateEndpointPolicyTest {
     }
 
     @Test fun rejectsMissingOrInvalidEndpoint() {
-        for (url in listOf(null, "", " ", "not a url", " $base", "$1 ", 
+        for (url in listOf(null, "", " ", "not a url", " $base", "$base ",
             "http://$host/mobile/v1", "https://$host:444/mobile/v1",
             "https://$host:/mobile/v1", "https://$host:0443/mobile/v1",
-            "https://user@$host/mobile/v1", "$1?x=y", "$1#fragment",
+            "https://user@$host/mobile/v1", "$base?x=y", "$base#fragment",
             "https://$host/mobile/v1/../v1", "https://$host/mobile/%761",
             "https://$host/mobile/v2", "https://$host/",
             "https://other.example.invalid/mobile/v1",
