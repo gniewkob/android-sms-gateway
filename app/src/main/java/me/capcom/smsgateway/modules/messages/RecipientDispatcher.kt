@@ -19,11 +19,30 @@ import me.capcom.smsgateway.domain.ProcessingState
  *  4. Anything that is not an [Exception] (process death, OOM, an [Error] in the
  *     transport) leaves the recipient `Dispatching`; recovery resolves it to `Unknown`.
  *
+ * Before step 1 the [gate] is consulted with the number of hand-offs about to happen
+ * (1, or every recipient of a batch). If it returns a [Hold] reason (emergency stop, quota
+ * exhausted) nothing is written and nothing is handed off - the recipients simply stay
+ * `Pending` and are picked up again once the hold is released. [Hold.ExceedsLimit] (a
+ * batch larger than the whole limit, which could never be sent) fails the recipients
+ * without any hand-off instead of blocking the queue.
+ *
  * Exactly-once carrier delivery is NOT claimed.
  */
 internal class RecipientDispatcher(
     private val machine: MessageStateService,
+    private val gate: suspend (handOffs: Int) -> Hold? = { null },
 ) {
+    enum class Hold {
+        /** Persistent emergency stop is active. */
+        EmergencyStop,
+
+        /** The configured sending limit for the current period has no room for these hand-offs. */
+        Quota,
+
+        /** More hand-offs in one batch than the whole configured limit allows. */
+        ExceedsLimit,
+    }
+
     sealed class Outcome {
         /** Handed to the transport. [persisted] is false when the Processed write failed. */
         data class HandedOff(val persisted: Boolean) : Outcome()
@@ -33,10 +52,14 @@ internal class RecipientDispatcher(
 
         /** Not handed off: the transport threw before accepting the request. */
         data class Rejected(val cause: Exception) : Outcome()
+
+        /** Not handed off and nothing written: the [gate] holds sending. Recipient stays `Pending`. */
+        data class Held(val reason: Hold) : Outcome()
     }
 
     /** Single recipient (SMS text, multipart text, data SMS). */
     suspend fun dispatch(messageId: String, phoneNumber: String, handOff: suspend () -> Unit): Outcome {
+        gate(1)?.let { return Outcome.Held(it) }
         if (!machine.transitionRecipient(messageId, phoneNumber, ProcessingState.Dispatching)) {
             return Outcome.Skipped
         }
@@ -57,10 +80,19 @@ internal class RecipientDispatcher(
     }
 
     /**
-     * All recipients of one message in a single hand-off (MMS). Every recipient must be
+     * All [recipients] of one message in a single hand-off (MMS). Every recipient must be
      * `Pending`, otherwise nothing is handed off ([Outcome.Skipped]).
      */
-    suspend fun dispatchAll(messageId: String, handOff: suspend () -> Unit): Outcome {
+    suspend fun dispatchAll(messageId: String, recipients: Int, handOff: suspend () -> Unit): Outcome {
+        when (val hold = gate(recipients)) {
+            null -> Unit
+            Hold.ExceedsLimit -> {
+                val error = "Not sent: $recipients recipients exceed the configured sending limit"
+                machine.transitionRecipients(messageId, ProcessingState.Failed, error)
+                return Outcome.Rejected(IllegalStateException(error))
+            }
+            else -> return Outcome.Held(hold)
+        }
         try {
             machine.transitionRecipients(messageId, ProcessingState.Dispatching)
         } catch (_: IllegalStateException) {

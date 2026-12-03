@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): settings wake scheduling regression coverage.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import androidx.lifecycle.LiveData
@@ -112,6 +114,49 @@ internal class MessagesServiceRecoveryTest {
         dao.seed("m1", ProcessingState.Processed, listOf("+447700900203" to ProcessingState.Processed), processedAt = now)
 
         assertEquals(now + DispatchRecovery.DEFAULT_CONFIRMATION_WINDOW_MS + 1_000L, service.nextWakeUpAt(now))
+    }
+
+    @Test
+    fun settingsWakeRequestsImmediateReplacementAndKeepsCurrentExpiry() {
+        val dao = PendingAwareDao()
+        val mutex = Mutex()
+        val service = serviceWith(dao, FakeLogDao(), mutex)
+        val now = System.currentTimeMillis()
+        dao.seed("m1", ProcessingState.Processed, listOf("+447700900204" to ProcessingState.Processed), processedAt = now)
+        val oldGeneration = service.currentSettingsWakeGeneration()
+        val requests = mutableListOf<Pair<Boolean, Long>>()
+
+        // Even when another dispatch is in flight, the wake request does not
+        // change its state. The replacement worker uses the existing send mutex.
+        check(mutex.tryLock())
+        try {
+            service.requestSettingsWake { force, at -> requests.add(force to at) }
+            assertEquals(listOf(true to 0L), requests)
+            assertEquals(ProcessingState.Processed, dao.storedState("m1"))
+        } finally {
+            mutex.unlock()
+        }
+
+        // A superseded worker must not replace the immediate request with
+        // its stale delayed wake-up, even if cancellation has not arrived yet.
+        val wakeUps = mutableListOf<Long>()
+        service.scheduleNextWakeUp(oldGeneration, { true }) { wakeUps.add(it) }
+        assertTrue(wakeUps.isEmpty())
+
+        // The current worker still reconciles unconfirmed messages on schedule.
+        service.scheduleNextWakeUp(service.currentSettingsWakeGeneration(), { true }) { wakeUps.add(it) }
+        assertEquals(listOf(now + DispatchRecovery.DEFAULT_CONFIRMATION_WINDOW_MS + 1_000L), wakeUps)
+    }
+
+    @Test
+    fun cancelledPassDoesNotScheduleAnotherWakeUp() {
+        val dao = PendingAwareDao()
+        val service = serviceWith(dao, FakeLogDao(), Mutex())
+        val now = System.currentTimeMillis()
+        dao.seed("m1", ProcessingState.Processed, listOf("+447700900205" to ProcessingState.Processed), processedAt = now)
+        val wakeUps = mutableListOf<Long>()
+        service.scheduleNextWakeUp(service.currentSettingsWakeGeneration(), { false }) { wakeUps.add(it) }
+        assertTrue(wakeUps.isEmpty())
     }
 
     @Test

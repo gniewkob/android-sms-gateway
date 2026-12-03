@@ -6,6 +6,13 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Emergency stop and limits (Phase 2B, increment 2)
+- Persistent `messages.emergency_stop` setting: halts all hand-offs, survives process
+  death and reboot, shown in `/health`; releasing it resumes sending without a restart.
+- Coordinate settings-triggered worker wake-ups with delayed scheduling; retain the existing in-flight dispatch guard.
+- Sending limit applies regardless of priority, counts hand-offs per recipient and is
+  checked before every recipient.
+
 ### Delivery reliability (Phase 2B, increment 1)
 - Durable dispatch tracking: a `Dispatching` state is committed before every hand-off to the
   Android SMS transport (SMS text, multipart, data SMS and MMS).

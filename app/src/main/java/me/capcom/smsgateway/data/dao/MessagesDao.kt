@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): queries for dispatch-tracking
-// recovery (Dispatching / unconfirmed Processed recipients).
+// recovery (Dispatching / unconfirmed Processed recipients) and hand-off counting.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.data.dao
 
@@ -40,6 +40,13 @@ interface MessagesDao {
                 "AND COALESCE(s.updatedAt, m.processedAt, m.createdAt) < :cutoff"
     )
     fun selectProcessedRecipientsBefore(cutoff: Long): List<MessageRecipient>
+
+    /** Hand-offs to the SMS transport (one Dispatching history row per recipient) since [timestamp]. */
+    @Query(
+        "SELECT COUNT(*) as count, COALESCE(MAX(updatedAt), 0) as lastTimestamp " +
+                "FROM recipientstate WHERE state = 'Dispatching' AND updatedAt >= :timestamp"
+    )
+    fun countDispatchesFrom(timestamp: Long): MessagesStats
 
     /** Earliest Processed time (same time source as above) among recipients still Processed. */
     @Query(

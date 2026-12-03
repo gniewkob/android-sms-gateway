@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): persistent emergency_stop setting.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import me.capcom.smsgateway.modules.settings.Exporter
@@ -60,6 +62,13 @@ class MessagesSettings(
 
     val processingOrder: ProcessingOrder
         get() = storage.get<ProcessingOrder>(PROCESSING_ORDER) ?: ProcessingOrder.LIFO
+
+    /**
+     * Fork: persistent emergency stop. While true, nothing is handed to the SMS transport;
+     * recipients stay Pending. Stored in preferences, so it survives process death and reboot.
+     */
+    val emergencyStop: Boolean
+        get() = storage.get<Boolean>(EMERGENCY_STOP) ?: false
 
     val workHoursEnabled: Boolean
         get() = storage.get<Boolean>(WORK_HOURS_ENABLED) ?: false
@@ -168,6 +177,8 @@ class MessagesSettings(
         private const val WORK_HOURS_ENABLED = "work_hours_enabled"
         private const val WORK_HOURS_START = "work_hours_start"
         private const val WORK_HOURS_END = "work_hours_end"
+
+        private const val EMERGENCY_STOP = "emergency_stop"
     }
 
     override fun export(): Map<String, *> {
@@ -182,6 +193,7 @@ class MessagesSettings(
             WORK_HOURS_ENABLED to workHoursEnabled,
             WORK_HOURS_START to workHoursStart,
             WORK_HOURS_END to workHoursEnd,
+            EMERGENCY_STOP to emergencyStop,
         )
     }
 
@@ -298,6 +310,20 @@ class MessagesSettings(
                     }
                     val newValue = if (raw != null && isValidTimeFormat(raw)) raw else "19:00"
                     val changed = this.workHoursEnd != newValue
+
+                    storage.set(key, newValue)
+
+                    changed
+                }
+
+                EMERGENCY_STOP -> {
+                    val newValue = when (value) {
+                        null -> false
+                        is Boolean -> value
+                        else -> value.toString().toBooleanStrictOrNull()
+                            ?: throw IllegalArgumentException("emergency_stop must be true or false")
+                    }
+                    val changed = this.emergencyStop != newValue
 
                     storage.set(key, newValue)
 
