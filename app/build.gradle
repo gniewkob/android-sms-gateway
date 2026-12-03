@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile and transport policy.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -13,6 +13,10 @@ if (!(profileValue in ['true', 'false'])) {
     throw new GradleException('appliance must be true or false')
 }
 def applianceBuild = profileValue == 'true'
+def applianceHost = providers.gradleProperty('applianceHost').getOrElse('sms-dev.example.invalid')
+if (applianceBuild && (!(applianceHost ==~ /[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/) || applianceHost.length() > 253 || applianceHost == 'sms-gate.app' || applianceHost.endsWith('.sms-gate.app') || !(applianceHost.tokenize('.').last() =~ /[a-z]/))) {
+    throw new GradleException('Invalid applianceHost')
+}
 if (!applianceBuild) {
     apply plugin: 'com.google.gms.google-services'
 }
@@ -31,6 +35,8 @@ android {
         versionCode 1
         versionName "1.0.0"
         buildConfigField "boolean", "APPLIANCE", applianceBuild.toString()
+        buildConfigField "String", "APPLIANCE_HOST", '"' + (applianceBuild ? applianceHost : '') + '"'
+        manifestPlaceholders = [localServerEnabled: (!applianceBuild).toString()]
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -48,24 +54,24 @@ android {
     buildTypes {
         debug {
             debuggable true
-            manifestPlaceholders = [networkSecurityConfig: "@xml/network_security_config"]
+            manifestPlaceholders = [networkSecurityConfig: applianceBuild ? "@xml/network_security_config_appliance" : "@xml/network_security_config"]
         }
         debugInsecure {
             debuggable true
-            manifestPlaceholders = [networkSecurityConfig: "@xml/network_security_config_insecure"]
+            manifestPlaceholders = [networkSecurityConfig: applianceBuild ? "@xml/network_security_config_appliance" : "@xml/network_security_config_insecure"]
             signingConfig signingConfigs.debug
         }
         insecure {
             initWith debug
             debuggable true
             signingConfig signingConfigs.release
-            manifestPlaceholders = [networkSecurityConfig: "@xml/network_security_config_insecure"]
+            manifestPlaceholders = [networkSecurityConfig: applianceBuild ? "@xml/network_security_config_appliance" : "@xml/network_security_config_insecure"]
         }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
-            manifestPlaceholders = [networkSecurityConfig: "@xml/network_security_config"]
+            manifestPlaceholders = [networkSecurityConfig: applianceBuild ? "@xml/network_security_config_appliance" : "@xml/network_security_config"]
         }
     }
     compileOptions {
