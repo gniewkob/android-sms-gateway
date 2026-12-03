@@ -6,6 +6,8 @@
 | Decides | How client applications reach the appliance and how traffic to the phone is protected |
 | Supersedes | ARCHITECTURE.md §5 of the Phase 1 draft (native TLS endpoint as preferred default) |
 
+**Update (2026-12-03):** hosting and MVP scope are superseded by [ADR-0003](0003-mydevil-runtime.md). Mac mini is development/QA only; MyDevil is the preferred runtime subject to provider verification. The transport decision remains outbound HTTPS/SSE.
+
 ## Context
 
 Constraints from the product decisions (2026-12-03):
