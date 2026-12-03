@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Appliance security foundations (Phase 2C)
+- Disable Android app backup and configure explicit storage exclusions for cloud backup and device transfer. This applies to every fork build variant. Existing backup copies are not removed; runtime verification remains required.
+
 ### Emergency stop and limits (Phase 2B, increment 2)
 - Persistent `messages.emergency_stop` setting: halts all hand-offs, survives process
   death and reboot, shown in `/health`; releasing it resumes sending without a restart.
