@@ -79,6 +79,7 @@ if [ "$PROFILE" = appliance ]; then
     git diff --check
     git diff --binary > "$out/appliance-tracked.diff"
     cp internal/config/appliance_policy.go internal/config/appliance_policy_test.go "$out/"
+    cp internal/sms-gateway/modules/push/appliance_policy_test.go "$out/push-policy-test.go"
     shasum -a 256 "$OVERLAY" > "$out/overlay-sha256.txt"
 fi
 
@@ -91,7 +92,7 @@ git diff --exit-code -- go.mod go.sum
 go mod verify
 
 if [ "$PROFILE" = appliance ]; then
-    CGO_ENABLED=0 go test -mod=readonly ./internal/config -run '^TestAppliance' -count=1 > "$out/policy-tests.txt" 2>&1 || { cat "$out/policy-tests.txt"; exit 1; }
+    CGO_ENABLED=0 go test -mod=readonly ./internal/config ./internal/sms-gateway/modules/push -run '^TestAppliance' -count=1 > "$out/policy-tests.txt" 2>&1 || { cat "$out/policy-tests.txt"; exit 1; }
     cat "$out/policy-tests.txt"
     echo APPLIANCE_POLICY_TESTS=PASS
 fi
@@ -105,6 +106,10 @@ go version -m "$out/sms-gateway" > "$out/build-info.txt"
 grep -Eq 'GOOS=freebsd([[:space:]]|$)' "$out/build-info.txt"
 grep -Eq 'GOARCH=amd64([[:space:]]|$)' "$out/build-info.txt"
 grep -Eq 'CGO_ENABLED=0([[:space:]]|$)' "$out/build-info.txt"
+grep -Fq "vcs.revision=$SOURCE_SHA" "$out/build-info.txt"
+if [ "$PROFILE" = appliance ]; then
+    grep -Fq 'vcs.modified=true' "$out/build-info.txt"
+fi
 file "$out/sms-gateway" > "$out/file-info.txt"
 cp LICENSE "$out/LICENSE"
 if [ -f NOTICE ]; then cp NOTICE "$out/NOTICE"; fi
