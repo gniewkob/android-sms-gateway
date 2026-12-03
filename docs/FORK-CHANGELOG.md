@@ -33,3 +33,5 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ### Private endpoint policy foundation
 - Add a pure private endpoint validation policy and synthetic regression tests; runtime integration remains pending.
+- Align the private endpoint validator with the selected backend's default `/api/mobile/v1` prefix; add regression coverage for the former path.
+- Prepare a local-only, pinned FreeBSD amd64 backend build with checksum evidence; no service startup or deployment.
