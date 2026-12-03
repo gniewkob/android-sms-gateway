@@ -28,7 +28,8 @@ reports what Android tells it.
 - a recipient is found in `Dispatching` at worker start (the previous process stopped between
   the durable marker and the post-hand-off write), or
 - a recipient stays `Processed` longer than the confirmation window (default 30 minutes)
-  without a send callback.
+  without a send callback. The send worker schedules its own wake-up for the earliest such
+  expiry, so this does not depend on new messages arriving.
 
 A late callback can still move `Unknown` to `Sent`, `Delivered` or `Failed`. Nothing ever
 moves back to `Pending`. To send again, a client submits a **new** message with a new id

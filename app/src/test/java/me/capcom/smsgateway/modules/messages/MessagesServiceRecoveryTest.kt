@@ -103,6 +103,18 @@ internal class MessagesServiceRecoveryTest {
     }
 
     @Test
+    fun workerSchedulesAWakeUpForTheConfirmationWindowWithoutNewTraffic() {
+        val dao = PendingAwareDao()
+        val service = serviceWith(dao, FakeLogDao(), Mutex())
+        val now = System.currentTimeMillis()
+        assertEquals(null, service.nextWakeUpAt(now))
+
+        dao.seed("m1", ProcessingState.Processed, listOf("+447700900203" to ProcessingState.Processed), processedAt = now)
+
+        assertEquals(now + DispatchRecovery.DEFAULT_CONFIRMATION_WINDOW_MS + 1_000L, service.nextWakeUpAt(now))
+    }
+
+    @Test
     fun recoveryIsSkippedWhileAnotherWorkerOfThisProcessHoldsTheSendMutex() = runBlocking {
         val dao = PendingAwareDao()
         // an IN-FLIGHT dispatch of another worker in this process

@@ -217,6 +217,14 @@ internal open class FakeMessagesDao : MessagesDao {
         return MessagesStats(rows.size, rows.maxOfOrNull { it.updatedAt } ?: 0L)
     }
 
+    override fun earliestUnconfirmedProcessedAt(): Long? =
+        recipients.values.filter { it.state == ProcessingState.Processed }.mapNotNull { r ->
+            val message = messages[r.messageId] ?: return@mapNotNull null
+            recipientHistory.firstOrNull {
+                it.messageId == r.messageId && it.phoneNumber == r.phoneNumber && it.state == ProcessingState.Processed
+            }?.updatedAt ?: message.processedAt ?: message.createdAt
+        }.minOrNull()
+
     override fun selectProcessedRecipientsBefore(cutoff: Long): List<MessageRecipient> =
         recipients.values.filter { r ->
             if (r.state != ProcessingState.Processed) return@filter false

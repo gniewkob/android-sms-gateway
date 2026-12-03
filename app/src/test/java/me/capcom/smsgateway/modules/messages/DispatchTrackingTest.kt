@@ -384,6 +384,51 @@ internal class DispatchTrackingTest {
         assertEquals(ProcessingState.Pending, h.dao.get("m1")?.state)
     }
 
+    /** Pending-aware fake that fails instead of hanging if getPending would loop forever. */
+    private class LoopGuardDao : FakeMessagesDao() {
+        var pendingQueries = 0
+        override fun getPendingLifo(now: java.util.Date): me.capcom.smsgateway.data.entities.MessageWithRecipients? {
+            if (++pendingQueries > 50) throw AssertionError("getPending is looping on the same row")
+            val message = messages.values.firstOrNull { it.state == ProcessingState.Pending } ?: return null
+            return me.capcom.smsgateway.data.entities.MessageWithRecipients(
+                message, recipients.values.filter { it.messageId == message.id }
+            )
+        }
+    }
+
+    @Test
+    fun deathBetweenRecipientMarkerAndMessageSyncDoesNotBlockTheQueue() = runTest {
+        // Process died after updateRecipientState(Dispatching) committed but before the
+        // message-level sync: message still stored Pending, recipient Dispatching.
+        val dao = LoopGuardDao()
+        dao.seed("m1", ProcessingState.Pending, listOf(r1 to ProcessingState.Dispatching))
+        val machine = MessageStateService(dao, EventBus())
+
+        DispatchRecovery(dao, machine).run()
+        val next = MessagesRepository(dao, machine).getPending(MessagesSettings.ProcessingOrder.LIFO)
+
+        assertEquals(ProcessingState.Unknown, dao.recipientState("m1", r1))
+        assertEquals(ProcessingState.Unknown, dao.storedState("m1"))
+        assertEquals("queue is not blocked", null, next)
+    }
+
+    @Test
+    fun nextExpiryIsTheEarliestUnconfirmedProcessedPlusTheWindow() = runTest {
+        val h = harness()
+        assertEquals(null, h.recovery().nextExpiryAt())
+        h.dao.seed("m1", seedRecipients = listOf(r1 to ProcessingState.Pending))
+        h.sendPass("m1", listOf(r1))
+        val processedAt = h.dao.recipientHistory.first { it.state == ProcessingState.Processed }.updatedAt
+
+        assertEquals(
+            processedAt + DispatchRecovery.DEFAULT_CONFIRMATION_WINDOW_MS + 1_000L,
+            h.recovery().nextExpiryAt()
+        )
+
+        h.process.machine.transitionRecipient("m1", r1, ProcessingState.Sent)
+        assertEquals("confirmed: nothing to expire", null, h.recovery().nextExpiryAt())
+    }
+
     @Test
     fun recoveryToleratesMessagesDeletedConcurrently() = runTest {
         val h = harness()

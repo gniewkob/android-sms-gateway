@@ -152,6 +152,8 @@ class MessagesServiceTest {
 
         override fun countDispatchesFrom(timestamp: Long): me.capcom.smsgateway.data.entities.MessagesStats =
             me.capcom.smsgateway.data.entities.MessagesStats(0, 0L)
+
+        override fun earliestUnconfirmedProcessedAt(): Long? = null
     }
 
     private fun messagesServiceWith(fake: MessagesDao): MessagesService {
