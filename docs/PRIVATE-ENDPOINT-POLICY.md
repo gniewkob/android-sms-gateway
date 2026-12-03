@@ -5,7 +5,7 @@ It is intentionally not called from runtime paths yet, so the existing profile
 and PR #10 build evidence remain unchanged.
 
 For the first MyDevil deployment the approved endpoint is a dedicated HTTPS
-DNS hostname on port 443 with the standard /mobile/v1 path. No configured
+DNS hostname on port 443 with the standard /api/mobile/v1 path. No configured
 hostname is selected in this PR. The trusted approved hostname must be supplied
 independently of imported/remote settings and the same approval must cover
 REST and SSE. Invalid or absent settings must leave the appliance offline.
