@@ -10,7 +10,7 @@ and request `permissions: contents: read`. Inherited upstream workflows are guar
 |---|---|---|---|
 | `fork-ci.yml` | PR to `master`, push to `master`, manual | Checks out the **exact** commit under test (PR head SHA for PRs) and verifies it, runs `testDebugUnitTest` and `assembleDebug` with a placeholder Firebase config | JUnit XML + HTML report + `unit-test-summary.json` (30 days); debug APK, `app-debug.apk.sha256`, `build-record.json` (14 days) |
 | `fork-dependency-scan.yml` | PR touching Gradle files, weekly (Mon), manual | Resolves `debugRuntimeClasspath`, queries OSV for every coordinate | `dependencies.txt`, `osv-report.json` (30 days) |
-| `fork-emulator-tests.yml` | Manual (API level input, default 30), weekly (Sat) | Runs `connectedDebugAndroidTest` on an x86_64 emulator | Instrumented test results and reports, `emulator-run.json` |
+| `fork-emulator-tests.yml` | Manual (API level input, default 30), weekly (Sat) | Builds app and test APKs, installs them on an x86_64 emulator and runs them with `am instrument` (upstream's API 35 workaround for the AGP 8.1.2 test launcher); fails unless ≥ 1 test ran and none failed | `instrumented-output.txt`, `logcat.txt` on failure, `emulator-run.json` |
 
 `build-record.json` holds repository, commit SHA, event, run id and attempt, APK size and
 SHA-256. It also states that the Firebase config was a non-production placeholder **and

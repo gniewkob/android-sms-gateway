@@ -45,6 +45,10 @@ jobs:
       - name: Placeholder google-services.json (non-production)
         run: scripts/ci/placeholder-google-services.sh
 
+      # Run via `am instrument` rather than `connectedDebugAndroidTest`, as upstream's
+      # instrumented-tests.yml does: the Unified Test Platform launcher bundled with
+      # AGP 8.1.2 fails on API 35 (protobuf IllegalAccessError, "0 tests"). The explicit
+      # result check fails the job unless at least one test ran and none failed.
       - name: Run instrumented tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,7 +57,13 @@ jobs:
           target: default
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: |
+            mkdir -p ci-out
+            ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w me.capcom.smsgateway.test/androidx.test.runner.AndroidJUnitRunner | tee ci-out/instrumented-output.txt
+            if ! grep -qE "OK \([1-9][0-9]* tests?\)" ci-out/instrumented-output.txt || grep -q "FAILURES!!!" ci-out/instrumented-output.txt; then adb logcat -d > ci-out/logcat.txt; exit 1; fi
 
       - name: Record commit and emulator API level
         if: always()
@@ -66,8 +76,6 @@ jobs:
         with:
           name: emulator-test-reports-api${{ env.API_LEVEL }}-${{ github.sha }}
           path: |
-            app/build/outputs/androidTest-results/
-            app/build/reports/androidTests/
-            ci-out/emulator-run.json
+            ci-out/
           retention-days: 30
           if-no-files-found: warn
