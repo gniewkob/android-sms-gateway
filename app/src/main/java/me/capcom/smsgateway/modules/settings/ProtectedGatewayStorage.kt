@@ -21,10 +21,10 @@ internal class ProtectedGatewayStorage(
     private val keys: CredentialKeyProvider,
 ) : KeyValueStorage {
     private val serializer = ValueSerializer()
-    private val protected = setOf("$scope:REGISTRATION_INFO", "$scope:private_token")
+    private val protectedFields = setOf("$scope:REGISTRATION_INFO", "$scope:private_token")
 
     override fun <T> set(key: String, value: T) {
-        if (key !in protected) {
+        if (key !in protectedFields) {
             regular.set(key, value)
             return
         }
@@ -44,7 +44,7 @@ internal class ProtectedGatewayStorage(
     }
 
     override fun <T> get(key: String, typeOfT: Type): T? {
-        if (key !in protected) return regular.get(key, typeOfT)
+        if (key !in protectedFields) return regular.get(key, typeOfT)
         return guarded {
             val envelope = records.read(key) ?: return@guarded null
             val bytes = CredentialCipher.open(keys.get(false), key, envelope)
@@ -57,7 +57,7 @@ internal class ProtectedGatewayStorage(
     }
 
     override fun remove(key: String) {
-        if (key !in protected) regular.remove(key)
+        if (key !in protectedFields) regular.remove(key)
         else guarded { records.write(key, null) }
     }
 
