@@ -39,6 +39,8 @@ case "$*" in
       printf 'example:fixture:1.0 FAILED\\n'
     elif [[ "${FAKE_CASE:-}" == firebase-dependency ]]; then
       printf 'com.google.firebase:firebase-messaging:1.0\\n'
+    elif [[ "${FAKE_CASE:-}" == server-dependency ]]; then
+      printf 'io.netty:netty-codec:4.1.86.Final\\n'
     else
       printf 'example:fixture:1.0\\n'
     fi
@@ -128,11 +130,17 @@ class GateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(record["build_profile"], "appliance")
         self.assertEqual(record["firebase_dependencies"], "ABSENT")
+        self.assertEqual(record["local_server_dependencies"], "ABSENT")
 
     def test_appliance_with_firebase_dependency_cannot_pass(self):
         proc, record, _ = self.invoke("firebase-dependency", appliance=True)
         self.assertNotEqual(proc.returncode, 0)
         self.assertEqual(record["firebase_dependencies"], "PRESENT")
+
+    def test_appliance_with_server_dependency_cannot_pass(self):
+        proc, record, _ = self.invoke("server-dependency", appliance=True)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(record["local_server_dependencies"], "PRESENT")
 
     def test_no_test_results_cannot_pass(self):
         proc, record, _ = self.invoke("no-results")
