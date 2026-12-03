@@ -50,11 +50,24 @@ internal class DispatchRecovery(
     }
 
     private suspend fun toUnknown(messageId: String, phoneNumber: String, error: String): Boolean = try {
+        // A death between the recipient write and the message-level sync can leave the
+        // message stored as Pending with a Dispatching recipient. Sync first (Pending ->
+        // Dispatching is allowed) so the message can follow the recipient to Unknown;
+        // otherwise it would stay Pending and be selected by the worker forever.
+        machine.syncMessageFromRecipients(messageId)
         machine.transitionRecipient(messageId, phoneNumber, ProcessingState.Unknown, error)
     } catch (_: IllegalArgumentException) {
         // Message deleted (retention) between the query and the transition.
         false
     }
+
+    /**
+     * When the next unconfirmed Processed recipient will exceed the confirmation window,
+     * or null if there is none. Used to schedule a send-worker pass even when no new
+     * messages arrive, so the expiry does not depend on new traffic.
+     */
+    fun nextExpiryAt(confirmationWindowMs: Long = DEFAULT_CONFIRMATION_WINDOW_MS): Long? =
+        dao.earliestUnconfirmedProcessedAt()?.let { it + confirmationWindowMs + 1_000L }
 
     companion object {
         const val DEFAULT_CONFIRMATION_WINDOW_MS: Long = 30L * 60L * 1000L

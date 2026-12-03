@@ -41,6 +41,16 @@ interface MessagesDao {
     )
     fun selectProcessedRecipientsBefore(cutoff: Long): List<MessageRecipient>
 
+    /** Earliest Processed time (same time source as above) among recipients still Processed. */
+    @Query(
+        "SELECT MIN(COALESCE(s.updatedAt, m.processedAt, m.createdAt)) FROM messagerecipient r " +
+                "INNER JOIN message m ON m.id = r.messageId " +
+                "LEFT JOIN recipientstate s ON s.messageId = r.messageId " +
+                "AND s.phoneNumber = r.phoneNumber AND s.state = 'Processed' " +
+                "WHERE r.state = 'Processed'"
+    )
+    fun earliestUnconfirmedProcessedAt(): Long?
+
     //#region Read
     @Query("SELECT COUNT(*) as count, MAX(processedAt) as lastTimestamp FROM message WHERE state NOT IN ('Pending', 'Cancelling', 'Cancelled', 'Failed') AND processedAt >= :timestamp")
     fun countProcessedFrom(timestamp: Long): MessagesStats

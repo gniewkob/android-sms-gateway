@@ -342,14 +342,21 @@ class MessagesService(
             if (coroutineContext.isActive) {
                 synchronized(sendWorkerLock) {
                     // After processing all pending messages, check if there are any scheduled messages for the future
-                    val nextScheduledTime = dao.nextScheduledTime() ?: 0
-                    if (nextScheduledTime > System.currentTimeMillis()) {
-                        SendMessagesWorker.start(context, true, nextScheduledTime)
+                    // Fork: also wake up when an unconfirmed Processed recipient reaches the
+                    // confirmation window, so it becomes Unknown without new traffic.
+                    nextWakeUpAt(System.currentTimeMillis())?.let {
+                        SendMessagesWorker.start(context, true, it)
                     }
                 }
             }
         }
     }
+
+    /** Fork: earliest future time a send-worker pass is needed (scheduled message or expiry). */
+    internal fun nextWakeUpAt(now: Long): Long? =
+        listOfNotNull(dao.nextScheduledTime(), DispatchRecovery(dao, machine).nextExpiryAt())
+            .filter { it > now }
+            .minOrNull()
 
     private suspend fun recoverDispatches() {
         // Only when no other worker of this process holds the send mutex. A holder either

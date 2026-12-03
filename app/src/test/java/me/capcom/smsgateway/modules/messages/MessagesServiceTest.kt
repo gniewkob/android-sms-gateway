@@ -149,6 +149,8 @@ class MessagesServiceTest {
 
         override fun selectProcessedRecipientsBefore(cutoff: Long): List<me.capcom.smsgateway.data.entities.MessageRecipient> =
             emptyList()
+
+        override fun earliestUnconfirmedProcessedAt(): Long? = null
     }
 
     private fun messagesServiceWith(fake: MessagesDao): MessagesService {
