@@ -1,6 +1,6 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): durable dispatch tracking
 // (Dispatching before hand-off, recovery to Unknown, no resend of ambiguous sends);
-// persistent emergency stop; sending limit independent of priority.
+// persistent emergency stop; sending limit independent of priority; settings wake scheduling.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
@@ -70,6 +70,9 @@ class MessagesService(
      */
     private val sendWorkerLock = Any()
 
+    // Guarded by sendWorkerLock; invalidates delayed scheduling by superseded passes.
+    private var settingsWakeGeneration = 0L
+
     /**
      * Serializes the actual send of one message across workers. A replacement
      * worker (ExistingWorkPolicy.REPLACE, issue #476) waits here until the
@@ -123,6 +126,34 @@ class MessagesService(
         SendMessagesWorker.stop(context)
     }
     //#endregion
+
+    // A settings change may need to replace a delayed unique WorkManager request.
+    // REPLACE is safe for in-flight dispatches: the existing sendMutex and
+    // NonCancellable dispatch section preserve the durable hand-off semantics.
+    internal fun requestSettingsWake(
+        schedule: (Boolean, Long) -> Unit = { force, at ->
+            SendMessagesWorker.start(context, force, at)
+        },
+    ) {
+        synchronized(sendWorkerLock) {
+            settingsWakeGeneration++
+            schedule(true, SendMessagesWorker.IMMEDIATE)
+        }
+    }
+
+    internal fun currentSettingsWakeGeneration(): Long =
+        synchronized(sendWorkerLock) { settingsWakeGeneration }
+
+    internal fun scheduleNextWakeUp(
+        generation: Long,
+        active: () -> Boolean,
+        schedule: (Long) -> Unit = { SendMessagesWorker.start(context, true, it) },
+    ) {
+        synchronized(sendWorkerLock) {
+            if (!active() || generation != settingsWakeGeneration) return
+            nextWakeUpAt(System.currentTimeMillis())?.let(schedule)
+        }
+    }
 
     //#region Cancel
     suspend fun cancelMessage(id: String): MessageWithRecipients =
@@ -302,6 +333,7 @@ class MessagesService(
     }
 
     internal suspend fun sendPendingMessages() {
+        val generation = currentSettingsWakeGeneration()
         try {
             // Fork: resolve interrupted / unconfirmed dispatches to Unknown before sending
             // anything (see recoverDispatches for why it is skipped while the send mutex
@@ -337,7 +369,7 @@ class MessagesService(
                 }
 
                 // skip work hours for expedited messages
-                if (priority < Message.PRIORITY_EXPEDITED && applyWorkHoursLimit()) {
+                if (priority < Message.PRIORITY_EXPEDITED && applyWorkHoursLimit(generation)) {
                     continue
                 }
 
@@ -362,16 +394,10 @@ class MessagesService(
                 }
             }
         } finally {
-            if (coroutineContext.isActive) {
-                synchronized(sendWorkerLock) {
-                    // After processing all pending messages, check if there are any scheduled messages for the future
-                    // Fork: also wake up when an unconfirmed Processed recipient reaches the
-                    // confirmation window, so it becomes Unknown without new traffic.
-                    nextWakeUpAt(System.currentTimeMillis())?.let {
-                        SendMessagesWorker.start(context, true, it)
-                    }
-                }
-            }
+            // Recheck cancellation and the settings generation under the same lock
+            // used to request the immediate pass.
+            val passContext = coroutineContext
+            scheduleNextWakeUp(generation, { passContext.isActive })
         }
     }
 
@@ -455,12 +481,13 @@ class MessagesService(
      * @return `true` if the current message should be skipped because due
      * expedited messages must be sent first
      */
-    private suspend fun applyWorkHoursLimit(): Boolean {
+    private suspend fun applyWorkHoursLimit(generation: Long): Boolean {
         val nextStart = settings.nextWorkHoursStart() ?: return false
 
         val delayMs = nextStart - System.currentTimeMillis()
         if (delayMs > 0) {
             val shouldDelay = synchronized(sendWorkerLock) {
+                if (generation != settingsWakeGeneration || !coroutineContext.isActive) return true
                 if (dao.countExpeditedDue(Message.PRIORITY_EXPEDITED, Date()) > 0) {
                     logsService.insert(
                         LogEntry.Priority.DEBUG,
