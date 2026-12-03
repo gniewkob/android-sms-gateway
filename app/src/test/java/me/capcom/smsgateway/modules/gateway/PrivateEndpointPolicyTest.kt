@@ -1,0 +1,44 @@
+package me.capcom.smsgateway.modules.gateway
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PrivateEndpointPolicyTest {
+    private val host = "sms-dev.example.invalid"
+    private val base = "https://sms-dev.example.invalid/mobile/v1"
+
+    @Test fun canonicalEndpoint() {
+        for (url in listOf(base, "$1/", "HTTPS://SMS-DEV.EXAMPLE.INVALID:443/mobile/v1")) {
+            assertEquals(url, base, PrivateEndpointPolicy.validate(url, host))
+        }
+    }
+
+    @Test fun requiresIndependentApproval() {
+        for (approved in listOf(null, "", "other.example.invalid", "sms-gate.app",
+            "api.sms-gate.app", "127.0.0.1", "localhost", "sms-dev.example.invalid.")) {
+            assertNull(approved, PrivateEndpointPolicy.validate(base, approved))
+        }
+    }
+
+    @Test fun rejectsMissingOrInvalidEndpoint() {
+        for (url in listOf(null, "", " ", "not a url", " $base", "$1 ", 
+            "http://$host/mobile/v1", "https://$host:444/mobile/v1",
+            "https://$host:/mobile/v1", "https://$host:0443/mobile/v1",
+            "https://user@$host/mobile/v1", "$1?x=y", "$1#fragment",
+            "https://$host/mobile/v1/../v1", "https://$host/mobile/%761",
+            "https://$host/mobile/v2", "https://$host/",
+            "https://other.example.invalid/mobile/v1",
+            "https://$host.evil.invalid/mobile/v1",
+            "https://$host./mobile/v1", "https://api.sms-gate.app/mobile/v1",
+            "https://127.0.0.1/mobile/v1", "https://[::1]/mobile/v1")) {
+            assertNull(url, PrivateEndpointPolicy.validate(url, host))
+        }
+    }
+
+    @Test fun rejectsUpstreamEvenIfConfiguredAsApprovedHost() {
+        for (upstream in listOf("sms-gate.app", "api.sms-gate.app", "API.SMS-GATE.APP")) {
+            assertNull(PrivateEndpointPolicy.validate("https://$upstream/mobile/v1", upstream))
+        }
+    }
+}
