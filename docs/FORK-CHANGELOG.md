@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Android appliance transport
+- Scope REST and event-stream destinations and registration credentials to an independently selected build host; force SSE, disable redirects, use system trust anchors only, and disable the local HTTP service and public-address lookup in appliance builds. Add profile fixtures. Runtime and broader outbound-policy acceptance remain pending.
+
 ### Appliance security foundations (Phase 2C)
 - Add explicit `-Pappliance=true` build profile with separated registration implementation and no Firebase runtime dependencies. Transport policy and runtime acceptance are subsequent work.
 - Apply receiver access policy consistently across manifest and runtime registration. Use the existing explicit callback intents with a manifest-only receiver; runtime compatibility remains to be verified.
