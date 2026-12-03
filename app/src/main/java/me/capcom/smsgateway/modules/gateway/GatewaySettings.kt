@@ -86,7 +86,7 @@ class GatewaySettings(
 
                     val changed = serverUrl != url
 
-                    storage.set(it.key, url)
+                    if (!BuildConfig.APPLIANCE) storage.set(it.key, url)
 
                     changed
                 }
@@ -105,7 +105,7 @@ class GatewaySettings(
                         ?: NotificationChannel.AUTO
                     val changed = notificationChannel != newValue
 
-                    storage.set(it.key, newValue.name)
+                    if (!BuildConfig.APPLIANCE) storage.set(it.key, newValue.name)
 
                     changed
                 }
