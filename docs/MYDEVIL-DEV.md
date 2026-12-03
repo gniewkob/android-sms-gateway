@@ -119,3 +119,62 @@ Remove the temporary proxy configuration after the test if authorized.
 A successful short stream verifies basic forwarding only. It does not
 establish idle timeout, long-lived stream reliability, process supervision,
 or production readiness. Subsequent controlled soak testing is required.
+
+
+## F. Backend candidate build (local workstation only)
+
+Prerequisite: Go 1.26 or newer locally, Git, file and shasum. Run
+`sh scripts/dev/build_mydevil_backend.sh` from the Android repository.
+It fetches the exact upstream source revision, uses isolated temporary
+Go caches and a pinned Swagger generator, verifies module checksums and
+cross-compiles a CGO-disabled FreeBSD amd64 binary. It records source SHA,
+toolchain, build metadata, file type and binary SHA-256 in a new evidence
+directory under HOME. Temporary source and caches are removed on exit.
+No service is started; no SSH, database or production credentials are used.
+A successful compilation does not establish native runtime or security.
+
+The pinned source declares a default HTTP API prefix of /api, with mobile
+routes at /api/mobile/v1 and third-party routes at /api/3rdparty/v1 (see
+the pinned upstream README and configs/config.example.yml). Retain the
+default prefix for the isolated DEV proxy; no path rewrite. The Android
+private endpoint policy uses /api/mobile/v1 accordingly.
+
+The candidate includes server-side Firebase dependencies and private-mode
+push configuration. A CGO-disabled binary and Android profile without
+Firebase are not evidence of no upstream server traffic. Review and test
+SSE-only server behavior before deployment. Review advisories separately.
+The candidate may require generated source and database migrations; no
+migration may execute until a separate empty DEV database is authorized
+and migration behavior verified against the exact source.
+
+Sources at the exact candidate revision:
+- https://github.com/android-sms-gateway/server/blob/f07dbc74c353e87a7781203d8af74918aa6784c8/README.md
+- https://github.com/android-sms-gateway/server/blob/f07dbc74c353e87a7781203d8af74918aa6784c8/configs/config.example.yml
+- https://github.com/android-sms-gateway/server/blob/f07dbc74c353e87a7781203d8af74918aa6784c8/build/package/Dockerfile
+
+
+## G. Appliance backend candidate (build only)
+
+The `--appliance` build applies a bounded source overlay to the exact clean
+upstream checkout before generation, targeted policy tests and cross-build.
+Run the helper as a file, not through stdin, so that its sibling overlay
+can be located. The ordinary upstream build remains available without the flag.
+The appliance evidence includes the overlay checksum, tracked source diff,
+new policy source and test files, upstream SHA, dirty VCS metadata and
+binary SHA-256. Do not mix the appliance candidate with the earlier
+unmodified binary.
+
+The appliance candidate requires explicit private gateway configuration,
+a loopback listener and verified MySQL TLS for server and worker.
+Device event notification selects SSE; the private profile uses a disabled
+network push client. These controls are not proof of total network isolation.
+Other outbound features, migration behavior, startup, certificate discovery,
+long-lived SSE, worker scheduling and runtime acceptance are separate gates.
+
+On the intended FreeBSD hosting environment the application process must
+use its accessible trusted system CA bundle via SSL_CERT_FILE. Never replace
+verification with skip-verify or preferred. The driver uses its verified
+TLS mode, confirmed by its pinned v1.10.1 DSN implementation.
+
+No credentials, live service activation, database modifications or actual
+SMS are included in this build. Targeted fixture tests are not the full suite.

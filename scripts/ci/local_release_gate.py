@@ -81,6 +81,9 @@ def preflight(args):
 
 
 def gate(args):
+    appliance_host = getattr(args, "appliance_host", None)
+    if appliance_host and not args.appliance:
+        raise ValueError("--appliance-host requires --appliance")
     helpers = Path(__file__).resolve().parent
     repo = Path(git(helpers, "rev-parse", "--show-toplevel"))
     output_parent = args.output_parent.expanduser().resolve()
@@ -101,6 +104,7 @@ def gate(args):
         "physical_device": "NOT_RUN",
         "production": "NOT_EVALUATED",
         "build_profile": "appliance" if args.appliance else "upstream",
+        "appliance_host": (appliance_host or "sms-dev.example.invalid") if args.appliance else None,
         "firebase_config": ("absent; no runtime network evidence" if args.appliance
                             else "placeholder; no runtime network evidence"),
         "firebase_dependencies": "NOT_CHECKED",
@@ -141,6 +145,8 @@ def gate(args):
         tracks["preflight"] = "PASS"
         gradle = ["bash", "./gradlew", "--no-daemon", "--stacktrace"]
         gradle.append("-Pappliance=true" if args.appliance else "-Pappliance=false")
+        if args.appliance:
+            gradle.append("-PapplianceHost=" + (appliance_host or "sms-dev.example.invalid"))
         if args.offline:
             gradle.append("--offline")
         test_rc = run(gradle + ["testDebugUnitTest"], work, env, output / "tests.log")
@@ -237,6 +243,7 @@ def main():
                         default=Path.home() / "smsgate-qa-evidence")
     parser.add_argument("--appliance", action="store_true",
                         help="Build explicit appliance profile without Firebase config")
+    parser.add_argument("--appliance-host", help="Approved DNS hostname; defaults to a non-routable fixture")
     parser.add_argument("--offline", action="store_true",
                         help="Gradle offline only; OSV scan still needs internet")
     args = parser.parse_args()

@@ -1,6 +1,10 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance event stream transport policy.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.helpers
 
 import android.util.Log
+import me.capcom.smsgateway.BuildConfig
+import me.capcom.smsgateway.modules.gateway.ApplianceTransportPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +23,17 @@ class SSEManager(
     private val url: String,
     private val tokenProvider: () -> String?,
 ) {
+    init {
+        if (BuildConfig.APPLIANCE) ApplianceTransportPolicy.requireEvents(url)
+    }
+
     private val client = OkHttpClient.Builder()
+        .apply {
+            if (BuildConfig.APPLIANCE) {
+                followRedirects(false)
+                followSslRedirects(false)
+            }
+        }
         .readTimeout(1, TimeUnit.HOURS)
         .build()
     private val scope = CoroutineScope(Dispatchers.IO + Job())
@@ -86,7 +100,7 @@ class SSEManager(
                             data: String
                         ) {
                             if (isDisconnecting.get() || !active.get()) return
-                            Log.d(TAG, "Event received: $type - $data")
+                            if (!BuildConfig.APPLIANCE) Log.d(TAG, "Event received: $type - $data")
                             onEvent?.invoke(type, data)
                         }
 

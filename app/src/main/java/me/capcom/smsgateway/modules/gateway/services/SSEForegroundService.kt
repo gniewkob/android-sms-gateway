@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): omit appliance event payload logging.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway.services
 
 import android.app.Service
@@ -65,7 +67,7 @@ class SSEForegroundService : Service() {
                     }
                 }
                 onEvent = { event, data ->
-                    Log.d("SSEForegroundService", "$event: $data")
+                    if (!me.capcom.smsgateway.BuildConfig.APPLIANCE) Log.d("SSEForegroundService", "$event: $data")
 
                     try {
                         processEvent(event, data)
@@ -76,7 +78,7 @@ class SSEForegroundService : Service() {
                             LogEntry.Priority.ERROR,
                             "SSEForegroundService",
                             "Failed to process event",
-                            mapOf("event" to event, "data" to data)
+                            if (me.capcom.smsgateway.BuildConfig.APPLIANCE) emptyMap() else mapOf("event" to event, "data" to data)
                         )
                     }
                 }
