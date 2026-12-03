@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup policy. -->
+<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup and receiver policy. -->
 <!-- Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -48,7 +48,8 @@
         <receiver
             android:name=".modules.receiver.MessagesReceiver"
             android:enabled="false"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
             <intent-filter>
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
@@ -81,7 +82,7 @@
         <receiver
             android:name=".receivers.EventsReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="me.capcom.smsgateway.ACTION_SENT" />
                 <action android:name="me.capcom.smsgateway.ACTION_DELIVERED" />
