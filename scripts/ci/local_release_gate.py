@@ -108,6 +108,7 @@ def gate(args):
         "firebase_config": ("absent; no runtime network evidence" if args.appliance
                             else "placeholder; no runtime network evidence"),
         "firebase_dependencies": "NOT_CHECKED",
+        "local_server_dependencies": "NOT_CHECKED",
     }
     tracks = record["tracks"]
     work_parent = None
@@ -184,6 +185,8 @@ def gate(args):
         else:
             has_firebase = bool(re.search(r"\bcom\.google\.firebase:", dependency_text))
             record["firebase_dependencies"] = "PRESENT" if has_firebase else "ABSENT"
+            has_server = bool(re.search(r"\b(?:io\.netty:|io\.ktor:ktor-server-|com\.auth0:(?:java-jwt|jwks-rsa):|com\.fasterxml\.jackson\.core:|com\.google\.guava:guava:)", dependency_text))
+            record["local_server_dependencies"] = "PRESENT" if has_server else "ABSENT"
             scan = output / "osv-report.json"
             rc = run([sys.executable, str(helpers / "osv_scan.py"),
                       str(deps), str(scan)], work, env, output / "osv.log")
@@ -223,7 +226,8 @@ def gate(args):
             and all(tracks[k] == "PASS" for k in
                     ("preflight", "unit_tests", "debug_apk", "cleanup"))
             and tracks["dependency_scan"] == "REPORT_ONLY"
-            and (not args.appliance or record["firebase_dependencies"] == "ABSENT")
+            and (not args.appliance or (record["firebase_dependencies"] == "ABSENT"
+                                        and record["local_server_dependencies"] == "ABSENT"))
             else "NOT_PASS"
         )
         (output / "evidence.json").write_text(json.dumps(record, indent=2) + "\n")
