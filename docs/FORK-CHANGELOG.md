@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Appliance gateway credential storage
+- Protect device registration records and private registration tokens with a host-scoped Android Keystore AES-GCM key. Appliance requires API 23; upstream stays on API 21. No plaintext fallback or automatic legacy credential migration. JVM and emulator fixtures added; runtime acceptance pending.
+
 ### Appliance dependency isolation
 - Move local HTTP server implementation and authentication routes into upstream-only sources; preserve the shared domain mapping and tests. Appliance keeps an inert manifest-disabled service facade. Select the patched Okio 3.4.0 candidate for appliance builds and gate against local server dependency reintroduction. Compatibility and resolved dependencies require QA.
 
