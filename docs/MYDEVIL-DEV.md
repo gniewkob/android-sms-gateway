@@ -96,3 +96,26 @@ schedules. If native process supervision or SSE cannot be supported,
 evaluate a bounded HTTPS polling alternative before considering new
 infrastructure. Do not assume compatibility or create a custom backend
 until the actual gap is established.
+
+
+## E. Bounded synthetic SSE probe
+
+`scripts/dev/sse_probe.py selftest` uses Python 3 standard libraries and a
+temporary loopback listener. It sends four synthetic events at two-second
+intervals. First event must arrive within four seconds; subsequent gaps
+must be between one and four seconds. A burst is rejected. No files,
+database, secrets, SMS, persistent processes or public listener are needed.
+Use an ephemeral local port only if the host permits this; otherwise
+record BLOCKED and use an explicitly approved reserved DEV port.
+
+Only after approval of a dedicated DEV proxy and port, run the script's
+serve mode on the reserved port and check mode from the client against the
+exact HTTPS probe URL ending in /sse-probe. Never reuse an existing
+production domain or port. The listener binds to loopback and accepts
+one request, waiting at most 90 seconds for that request; socket operations
+have an eight-second inactivity timeout. No cron or ongoing service.
+Remove the temporary proxy configuration after the test if authorized.
+
+A successful short stream verifies basic forwarding only. It does not
+establish idle timeout, long-lived stream reliability, process supervision,
+or production readiness. Subsequent controlled soak testing is required.
