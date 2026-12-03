@@ -27,7 +27,24 @@ if ! printf '%s\n' "$version" | awk -F '[.]' '
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# Go creates read-only module directories. Remove only this build's cache.
+cleanup() {
+    rc=$?
+    trap - EXIT
+    if (
+        cd "$work" &&
+        if [ -d "$work/modcache" ]; then
+            GOMODCACHE="$work/modcache" GOCACHE="$work/buildcache" go clean -modcache
+        fi
+    ) && rm -rf "$work"; then
+        echo 'CLEANUP=PASS'
+    else
+        printf 'CLEANUP=FAIL; retained=%s\n' "$work" >&2
+        if [ "$rc" -eq 0 ]; then rc=1; fi
+    fi
+    exit "$rc"
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 out=$(mktemp -d "$HOME/smsgate-backend-qa.XXXXXX")
