@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance REST transport policy.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway
 
 import com.google.gson.annotations.SerializedName
@@ -30,10 +32,23 @@ class GatewayApi(
     private val baseUrl: String,
     private val privateToken: String?
 ) {
+    init {
+        if (BuildConfig.APPLIANCE) ApplianceTransportPolicy.requireBase(baseUrl)
+    }
+
     val hostname: String
         get() = Url(baseUrl).hostWithPort
 
     private val client = HttpClient(OkHttp) {
+        if (BuildConfig.APPLIANCE) {
+            followRedirects = false
+            engine {
+                config {
+                    followRedirects(false)
+                    followSslRedirects(false)
+                }
+            }
+        }
         install(UserAgent) {
             agent = "me.capcom.smsgateway/" + BuildConfig.VERSION_NAME
         }
