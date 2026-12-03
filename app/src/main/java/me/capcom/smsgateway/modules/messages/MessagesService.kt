@@ -1,5 +1,6 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): durable dispatch tracking
-// (Dispatching before hand-off, recovery to Unknown, no resend of ambiguous sends).
+// (Dispatching before hand-off, recovery to Unknown, no resend of ambiguous sends);
+// persistent emergency stop; sending limit independent of priority.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
@@ -95,7 +96,14 @@ class MessagesService(
                 failedStats.count.toLong(),
                 "messages",
                 "Failed messages for last hour"
-            )
+            ),
+            // Fork: operators must see when sending is halted.
+            "emergency_stop" to CheckResult(
+                if (settings.emergencyStop) Status.WARN else Status.PASS,
+                if (settings.emergencyStop) 1L else 0L,
+                "boolean",
+                "Persistent emergency stop (1 = sending halted)"
+            ),
         )
     }
     //#endregion
@@ -299,18 +307,28 @@ class MessagesService(
             var previousPriority = Message.PRIORITY_MIN
 
             while (true) {
+                // Fork: persistent emergency stop - checked before every message, including
+                // the first one after process death or reboot. Messages stay Pending.
+                if (settings.emergencyStop) {
+                    logsService.insert(
+                        LogEntry.Priority.WARN,
+                        MODULE_NAME,
+                        "Emergency stop is active: sending halted, messages stay Pending",
+                    )
+                    return
+                }
+
                 val message = messages.getPending(settings.processingOrder) ?: return
                 delay(1L)
 
                 val priority = message.params.priority ?: Message.PRIORITY_DEFAULT
 
-                // apply rate limit if:
-                // - message is not expedited
-                // - message is expedited and previous message had higher or equal priority
-                if (priority < Message.PRIORITY_EXPEDITED
-                    || previousPriority >= priority
-                ) {
-                    applyLimit()
+                // Fork: the sending limit applies to every message regardless of priority
+                // (upstream exempted expedited messages). Priority still decides the order
+                // and skips the random send interval below.
+                applyLimit()
+                if (settings.emergencyStop) {
+                    continue
                 }
 
                 // skip work hours for expedited messages
@@ -373,17 +391,42 @@ class MessagesService(
     }
 
     private suspend fun applyLimit() {
+        // Fork: wait until the limit really has room again (upstream waited once and went on).
+        while (true) {
+            val waitMs = quotaWaitMs() ?: return
+            delay(waitMs)
+        }
+    }
+
+    /**
+     * Fork: null when the sending limit has room, else how long to wait. Counts hand-offs to
+     * the SMS transport per recipient (Dispatching history), and never less than the
+     * upstream per-message count, so multi-recipient messages cannot exceed the limit.
+     */
+    internal fun quotaWaitMs(): Long? {
         if (!settings.limitEnabled) {
-            return
+            return null
         }
 
-        val processedStats =
-            dao.countProcessedFrom(System.currentTimeMillis() - settings.limitPeriod.duration)
-        if (processedStats.count < settings.limitValue) {
-            return
+        val now = System.currentTimeMillis()
+        val period = settings.limitPeriod.duration
+        val since = now - period
+        val dispatches = dao.countDispatchesFrom(since)
+        val processed = dao.countProcessedFrom(since)
+        val count = maxOf(dispatches.count, processed.count)
+        if (count < settings.limitValue) {
+            return null
         }
 
-        delay(settings.limitPeriod.duration - (System.currentTimeMillis() - processedStats.lastTimestamp) + 1000L)
+        val last = maxOf(dispatches.lastTimestamp, processed.lastTimestamp)
+        return maxOf(1000L, period - (now - last) + 1000L)
+    }
+
+    /** Fork: gate consulted by the dispatcher right before each hand-off. */
+    internal fun holdReason(): RecipientDispatcher.Hold? = when {
+        settings.emergencyStop -> RecipientDispatcher.Hold.EmergencyStop
+        quotaWaitMs() != null -> RecipientDispatcher.Hold.Quota
+        else -> null
     }
 
     /**
@@ -518,7 +561,7 @@ class MessagesService(
         // PDUs and is what Verizon's MMSC expects.
         // Fork: Dispatching is committed before the hand-off; Processed (or a callback
         // outcome) after it. See RecipientDispatcher.
-        when (val outcome = RecipientDispatcher(machine).dispatchAll(id) {
+        when (val outcome = RecipientDispatcher(machine) { holdReason() }.dispatchAll(id) {
             mmsSender.send(id, recipients, decryptedContent, subscriptionId, fromMsisdn)
         }) {
             is RecipientDispatcher.Outcome.Rejected -> logsService.insert(
@@ -656,7 +699,7 @@ class MessagesService(
 
                 // Fork: durable dispatch tracking - Dispatching is committed before
                 // the hand-off, so a crash can never lead to a resend.
-                val outcome = RecipientDispatcher(machine).dispatch(id, sourcePhoneNumber) {
+                val outcome = RecipientDispatcher(machine) { holdReason() }.dispatch(id, sourcePhoneNumber) {
                     val normalizedPhoneNumber = decryptAndNormalizePhone(
                         sourcePhoneNumber, message.isEncrypted, request.params.skipPhoneValidation,
                     )
@@ -680,6 +723,9 @@ class MessagesService(
                         )
                     }
                     RecipientDispatcher.Outcome.Skipped -> Unit
+                    // Held: nothing written, recipient stays Pending; the worker loop waits
+                    // for the limit or stops on the emergency stop before the next pass.
+                    is RecipientDispatcher.Outcome.Held -> Unit
                 }
             }
     }

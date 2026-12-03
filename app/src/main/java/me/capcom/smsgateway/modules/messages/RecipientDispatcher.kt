@@ -19,11 +19,24 @@ import me.capcom.smsgateway.domain.ProcessingState
  *  4. Anything that is not an [Exception] (process death, OOM, an [Error] in the
  *     transport) leaves the recipient `Dispatching`; recovery resolves it to `Unknown`.
  *
+ * Before step 1 the [gate] is consulted: if it returns a [Hold] reason (emergency stop,
+ * quota exhausted) nothing is written and nothing is handed off - the recipient simply
+ * stays `Pending` and is picked up again once the hold is released.
+ *
  * Exactly-once carrier delivery is NOT claimed.
  */
 internal class RecipientDispatcher(
     private val machine: MessageStateService,
+    private val gate: suspend () -> Hold? = { null },
 ) {
+    enum class Hold {
+        /** Persistent emergency stop is active. */
+        EmergencyStop,
+
+        /** The configured sending limit for the current period is exhausted. */
+        Quota,
+    }
+
     sealed class Outcome {
         /** Handed to the transport. [persisted] is false when the Processed write failed. */
         data class HandedOff(val persisted: Boolean) : Outcome()
@@ -33,10 +46,14 @@ internal class RecipientDispatcher(
 
         /** Not handed off: the transport threw before accepting the request. */
         data class Rejected(val cause: Exception) : Outcome()
+
+        /** Not handed off and nothing written: the [gate] holds sending. Recipient stays `Pending`. */
+        data class Held(val reason: Hold) : Outcome()
     }
 
     /** Single recipient (SMS text, multipart text, data SMS). */
     suspend fun dispatch(messageId: String, phoneNumber: String, handOff: suspend () -> Unit): Outcome {
+        gate()?.let { return Outcome.Held(it) }
         if (!machine.transitionRecipient(messageId, phoneNumber, ProcessingState.Dispatching)) {
             return Outcome.Skipped
         }
@@ -61,6 +78,7 @@ internal class RecipientDispatcher(
      * `Pending`, otherwise nothing is handed off ([Outcome.Skipped]).
      */
     suspend fun dispatchAll(messageId: String, handOff: suspend () -> Unit): Outcome {
+        gate()?.let { return Outcome.Held(it) }
         try {
             machine.transitionRecipients(messageId, ProcessingState.Dispatching)
         } catch (_: IllegalStateException) {

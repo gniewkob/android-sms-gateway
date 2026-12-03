@@ -1,4 +1,4 @@
-// Modified by the gniewkob/android-sms-gateway fork (2026): fake implements the dispatch-tracking recovery queries.
+// Modified by the gniewkob/android-sms-gateway fork (2026): fake implements the dispatch-tracking recovery and hand-off counting queries.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
@@ -211,6 +211,11 @@ internal open class FakeMessagesDao : MessagesDao {
     //#region Fork: dispatch-tracking recovery queries (mirror the Room SQL)
     override fun selectRecipientsInState(state: String): List<MessageRecipient> =
         recipients.values.filter { it.state.name == state }
+
+    override fun countDispatchesFrom(timestamp: Long): MessagesStats {
+        val rows = recipientHistory.filter { it.state == ProcessingState.Dispatching && it.updatedAt >= timestamp }
+        return MessagesStats(rows.size, rows.maxOfOrNull { it.updatedAt } ?: 0L)
+    }
 
     override fun selectProcessedRecipientsBefore(cutoff: Long): List<MessageRecipient> =
         recipients.values.filter { r ->

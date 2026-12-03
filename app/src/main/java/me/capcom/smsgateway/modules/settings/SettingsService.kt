@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): messages settings updates
+// (e.g. releasing the emergency stop) kick the send worker.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.settings
 
 import android.content.Context
@@ -8,6 +11,7 @@ import me.capcom.smsgateway.modules.gateway.GatewaySettings
 import me.capcom.smsgateway.modules.incoming.IncomingMessagesSettings
 import me.capcom.smsgateway.modules.logs.LogsSettings
 import me.capcom.smsgateway.modules.messages.MessagesSettings
+import me.capcom.smsgateway.modules.messages.workers.SendMessagesWorker
 import me.capcom.smsgateway.modules.notifications.NotificationsService
 import me.capcom.smsgateway.modules.ping.PingSettings
 import me.capcom.smsgateway.modules.receiver.ReceiverSettings
@@ -55,6 +59,12 @@ class SettingsService(
             } catch (e: IllegalArgumentException) {
                 throw IllegalArgumentException("Failed to import $key: ${e.message}", e)
             }
+        }
+
+        // Fork: a released emergency stop or a changed sending limit takes effect without an
+        // app restart. KEEP policy: a running send worker is left alone.
+        if (data.containsKey("messages")) {
+            SendMessagesWorker.start(context, false, SendMessagesWorker.IMMEDIATE)
         }
 
         if (changed.none { it == true }) {
