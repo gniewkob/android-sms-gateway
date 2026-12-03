@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Appliance dependency isolation
+- Move local HTTP server implementation and authentication routes into upstream-only sources; preserve the shared domain mapping and tests. Appliance keeps an inert manifest-disabled service facade. Select the patched Okio 3.4.0 candidate for appliance builds and gate against local server dependency reintroduction. Compatibility and resolved dependencies require QA.
+
 ### Android appliance transport
 - Scope REST and event-stream destinations and registration credentials to an independently selected build host; force SSE, disable redirects, use system trust anchors only, and disable the local HTTP service and public-address lookup in appliance builds. Add profile fixtures. Runtime and broader outbound-policy acceptance remain pending.
 
