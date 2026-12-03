@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): receiver sender permissions.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.receiver
 
 import android.content.BroadcastReceiver
@@ -139,9 +141,9 @@ class MmsReceiver : BroadcastReceiver(), KoinComponent {
                 addDataType("application/vnd.wap.mms-message")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(INSTANCE, filter, Context.RECEIVER_EXPORTED)
+                appContext.registerReceiver(INSTANCE, filter, android.Manifest.permission.BROADCAST_WAP_PUSH, null, Context.RECEIVER_EXPORTED)
             } else {
-                appContext.registerReceiver(INSTANCE, filter)
+                appContext.registerReceiver(INSTANCE, filter, android.Manifest.permission.BROADCAST_WAP_PUSH, null)
             }
         }
 
