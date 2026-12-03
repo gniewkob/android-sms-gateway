@@ -1,5 +1,8 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable local listener in appliance builds.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.localserver
 
+import me.capcom.smsgateway.BuildConfig
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
 import me.capcom.smsgateway.modules.settings.KeyValueStorage
 import me.capcom.smsgateway.modules.settings.get
@@ -8,8 +11,8 @@ class LocalServerSettings(
     private val storage: KeyValueStorage,
 ) {
     var enabled: Boolean
-        get() = storage.get<Boolean>(ENABLED) ?: false
-        set(value) = storage.set(ENABLED, value)
+        get() = !BuildConfig.APPLIANCE && (storage.get<Boolean>(ENABLED) ?: false)
+        set(value) = storage.set(ENABLED, value && !BuildConfig.APPLIANCE)
 
     var deviceId: String?
         get() = storage.get<String?>(DEVICE_ID)
