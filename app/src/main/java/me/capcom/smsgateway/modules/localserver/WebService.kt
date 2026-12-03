@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): guard local service startup in appliance builds.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.localserver
 
 import android.app.Service
@@ -246,6 +248,7 @@ class WebService : Service() {
         val STATUS: LiveData<Boolean> = status
 
         fun start(context: Context) {
+            if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return
             val intent = Intent(context, WebService::class.java)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
