@@ -32,12 +32,32 @@ report has no Firebase coordinates. The JVM test additionally checks class
 availability without initialization. Record evidence independently for each
 build. Neither artifact is a production release.
 
+## Private transport policy
+
+For an appliance build, pass an independently approved DNS host using
+`-PapplianceHost=host.example.invalid`, or use the local release gate with
+`--appliance --appliance-host host.example.invalid`. The default is the
+non-routable fixture `sms-dev.example.invalid`. No hostname is inferred
+from imported settings. The mobile REST base and event stream use the
+same approved HTTPS origin; redirects are disabled on both clients.
+
+The local HTTP component and its settings are disabled in appliance builds.
+The public-address lookup is disabled; the appliance network security
+configuration permits only system trust anchors and no cleartext. Gateway
+enablement, registration and private registration credentials are scoped
+by profile and approved hostname; no upstream credential migration is
+performed. A fresh registration is needed for each new host. The profile
+uses SSE regardless of the stored notification preference.
+
 ## Remaining scope
 
-This increment separates the build-time Firebase dependency. It does NOT
-yet enforce private-server-only URL selection, disable all local listeners,
-remove all upstream cloud calls, or demonstrate network isolation.
-Do not install or activate this intermediate appliance APK.
-The next increment must enforce the ADR transport constraints, followed
-by emulator validation including a network capture and packaged manifest
-inspection. The existing OSV advisories remain open.
+This change controls the gateway REST/SSE transport, not a global egress
+firewall. Other features (webhooks, ping, ancillary outbound requests),
+credential-at-rest hardening, UI provisioning, packaged manifest checks,
+emulator network capture and full synthetic end-to-end testing remain
+separate acceptance items. Do not install or activate this debug APK on a
+physical device. The existing OSV advisories remain open.
+
+Record the exact target SHA, build profile, approved host and APK checksum
+in local evidence. No live SMS, production credentials or network requests
+are required for the JVM fixtures.
