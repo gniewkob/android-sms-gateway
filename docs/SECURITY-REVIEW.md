@@ -78,7 +78,7 @@
 - MMS: `mmsSender.send(...)` at `:479`, transition to `Processed` at `:488`.
 - Recovery path: `MessagesService.start()` (`:101-103`) enqueues `SendMessagesWorker` with `REPLACE`; `MessagesRepository.getPending()` returns every recipient still `Pending` (`MessagesRepository.kt` `toRequest()`, filter on `ProcessingState.Pending`).
 
-**Failure scenario.** The process is killed (OOM, ANR kill, crash in a later recipient, forced stop, power loss) after `SmsManager` accepted the PDU and before the Room write committed. On the next start the recipient is still `Pending`, the worker picks it up and the SMS is sent again. Boot (`BootReceiver` → `OrchestratorService.start`) takes the same path.
+**Failure scenario.** The process is killed (OOM, ANR kill, crash in a later recipient, forced stop, power loss) after `SmsManager` accepted the PDU and before the Room write committed. On the next start the recipient is still `Pending`, the worker picks it up and the SMS is sent again. Boot (`BootReceiver` → `OrchestratorService.start`) takes the same path. Disabling `autostart` does not prevent this: WorkManager persists the unique `SendMessagesWorker` job and reschedules it after process death or reboot, and `SendMessagesWorker.doWork()` calls `sendPendingMessages()` without checking `autostart`. There is no operator-side containment in the baseline (see `IMPLEMENTATION-ROADMAP.md`, R1).
 
 **What is already handled.** `sendMutex` and the state re-check in `sendMessage()` (`:397-410`, upstream fix #476) stop two workers in the *same* process from sending the same message. Recipients already marked `Processed` are filtered out on resend. `MessagesServiceSendRaceTest` covers the in-process race only; no test covers process death.
 

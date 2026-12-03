@@ -45,9 +45,15 @@ Upstream: **U** = offer upstream, **F** = fork-only, **U?** = discuss with maint
 | R1-8 | Appliance manifest overlay: `allowBackup="false"` + `dataExtractionRules` excluding all | SEC-06 | BLOCKER | S | F (rules U?) |
 | R1-9 | Per-part sent/delivery tracking and aggregation | DEL-03 | IMPORTANT | M | U |
 
-Containment available before R1 lands: operators can disable automatic restart
-(`autostart` off) and must treat `Processed` as "possibly sent" when the app restarted;
-documented as an interim operating rule.
+**No reliable operator-side containment exists before R1 lands.** Turning `autostart`
+off does not help: it only gates `OrchestratorService.start()`, while the persisted
+WorkManager job (`SendMessagesWorker`) resumes on its own after process death or reboot
+and calls `sendPendingMessages()` without checking that setting. The ambiguous recipient
+is also still `Pending` (not `Processed`), so it is indistinguishable from a message that
+was never sent. Until R1-1…R1-3 are merged and verified, the appliance must not carry
+traffic where a duplicate SMS is unacceptable, and client systems must treat any message
+that was `Pending` or `Processed` at the time of an app crash or restart as possibly sent.
+R1-2 is therefore the first code change of Phase 2.
 
 ### R2 — Appliance flavor: security and cloud independence
 
