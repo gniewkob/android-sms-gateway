@@ -93,6 +93,7 @@ def gate(args):
         "source_sha": None,
         "gate_sha": None,
         "created_utc": datetime.now(timezone.utc).isoformat(),
+        "command_exit_codes": {},
         "tracks": {k: "NOT_RUN" for k in (
             "preflight", "unit_tests", "debug_apk", "dependency_scan", "cleanup")},
         "ci": "NOT_RUN_BY_THIS_GATE",
@@ -139,6 +140,7 @@ def gate(args):
         if args.offline:
             gradle.append("--offline")
         test_rc = run(gradle + ["testDebugUnitTest"], work, env, output / "tests.log")
+        record["command_exit_codes"]["unit_tests"] = test_rc
         results = work / "app/build/test-results/testDebugUnitTest"
         summary = output / "unit-test-summary.json"
         if results.is_dir():
@@ -153,6 +155,7 @@ def gate(args):
                      test_summary_ok(json.loads(summary.read_text())))
             tracks["unit_tests"] = "PASS" if test_rc == 0 and valid else "FAIL"
         build_rc = run(gradle + ["assembleDebug"], work, env, output / "build.log")
+        record["command_exit_codes"]["debug_apk"] = build_rc
         apk = work / "app/build/outputs/apk/debug/app-debug.apk"
         if build_rc == 0 and apk.is_file() and apk.stat().st_size:
             shutil.copy2(apk, output / apk.name)
@@ -160,16 +163,18 @@ def gate(args):
             record["apk_bytes"] = (output / apk.name).stat().st_size
             tracks["debug_apk"] = "PASS"
         else:
-            tracks["debug_apk"] = "FAIL" if build_rc == 0 else "BLOCKED"
+            tracks["debug_apk"] = "FAIL"
         deps = output / "dependencies.txt"
         deps_rc = run(gradle + ["-q", ":app:dependencies", "--configuration",
                                 "debugRuntimeClasspath"], work, env, deps)
+        record["command_exit_codes"]["dependency_resolution"] = deps_rc
         if deps_rc or re.search(r"\bFAILED\b", deps.read_text(errors="replace")):
             tracks["dependency_scan"] = "BLOCKED"
         else:
             scan = output / "osv-report.json"
             rc = run([sys.executable, str(helpers / "osv_scan.py"),
                       str(deps), str(scan)], work, env, output / "osv.log")
+            record["command_exit_codes"]["dependency_scan"] = rc
             if rc == 0 and scan.is_file():
                 report = json.loads(scan.read_text())
                 if report["coordinates"] > 0:
@@ -190,7 +195,7 @@ def gate(args):
                 # Only this invocation's newly created, detached worktree.
                 git(repo, "worktree", "remove", "--force", str(work))
                 tracks["cleanup"] = "PASS"
-            except subprocess.SubprocessError as exc:
+            except (OSError, subprocess.SubprocessError) as exc:
                 tracks["cleanup"] = "BLOCKED"
                 record["retained_worktree"] = str(work)
                 record["cleanup_error"] = str(exc)
