@@ -81,3 +81,7 @@ backend) halts every hand-off to the SMS transport:
   than the upstream per-message count, so a message to many recipients cannot exceed it.
 - The dispatcher checks the limit before every recipient; if it is exhausted mid-message,
   the remaining recipients stay `Pending` and the worker waits until the window has room.
+- A batch hand-off (MMS) needs room for all its recipients at once. A batch larger than
+  the whole limit can never be sent and fails without any hand-off.
+- The worker re-reads the settings at least once a minute while waiting, so a changed or
+  disabled limit, or an emergency stop, takes effect within about a minute.

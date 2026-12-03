@@ -49,6 +49,10 @@ import me.capcom.smsgateway.receivers.EventsReceiver
 import java.util.Date
 import kotlin.coroutines.coroutineContext
 
+
+/** Fork: longest uninterrupted wait for the sending limit before settings are re-read. */
+private const val LIMIT_RECHECK_MS = 60_000L
+
 class MessagesService(
     private val context: Context,
     private val settings: MessagesSettings,
@@ -326,7 +330,8 @@ class MessagesService(
                 // Fork: the sending limit applies to every message regardless of priority
                 // (upstream exempted expedited messages). Priority still decides the order
                 // and skips the random send interval below.
-                applyLimit()
+                // MMS hands off every recipient at once, so it needs room for all of them.
+                applyLimit(if (message.message.content is MessageContent.Mms) message.message.phoneNumbers.size else 1)
                 if (settings.emergencyStop) {
                     continue
                 }
@@ -397,11 +402,14 @@ class MessagesService(
         }
     }
 
-    private suspend fun applyLimit() {
-        // Fork: wait until the limit really has room again (upstream waited once and went on).
+    internal suspend fun applyLimit(handOffs: Int = 1) {
+        // Fork: wait until the limit really has room again (upstream waited once and went
+        // on). Waits in chunks so that a changed limit or an emergency stop takes effect
+        // within LIMIT_RECHECK_MS even though the settings hook cannot replace this worker.
         while (true) {
-            val waitMs = quotaWaitMs() ?: return
-            delay(waitMs)
+            if (settings.emergencyStop) return
+            val waitMs = quotaWaitMs(handOffs) ?: return
+            delay(minOf(waitMs, LIMIT_RECHECK_MS))
         }
     }
 
@@ -410,8 +418,12 @@ class MessagesService(
      * the SMS transport per recipient (Dispatching history), and never less than the
      * upstream per-message count, so multi-recipient messages cannot exceed the limit.
      */
-    internal fun quotaWaitMs(): Long? {
+    internal fun quotaWaitMs(handOffs: Int = 1): Long? {
         if (!settings.limitEnabled) {
+            return null
+        }
+        if (handOffs > settings.limitValue) {
+            // Can never fit; the dispatcher fails it (Hold.ExceedsLimit) instead of waiting.
             return null
         }
 
@@ -421,7 +433,7 @@ class MessagesService(
         val dispatches = dao.countDispatchesFrom(since)
         val processed = dao.countProcessedFrom(since)
         val count = maxOf(dispatches.count, processed.count)
-        if (count < settings.limitValue) {
+        if (count + handOffs <= settings.limitValue) {
             return null
         }
 
@@ -430,9 +442,10 @@ class MessagesService(
     }
 
     /** Fork: gate consulted by the dispatcher right before each hand-off. */
-    internal fun holdReason(): RecipientDispatcher.Hold? = when {
+    internal fun holdReason(handOffs: Int = 1): RecipientDispatcher.Hold? = when {
         settings.emergencyStop -> RecipientDispatcher.Hold.EmergencyStop
-        quotaWaitMs() != null -> RecipientDispatcher.Hold.Quota
+        settings.limitEnabled && handOffs > settings.limitValue -> RecipientDispatcher.Hold.ExceedsLimit
+        quotaWaitMs(handOffs) != null -> RecipientDispatcher.Hold.Quota
         else -> null
     }
 
@@ -568,7 +581,7 @@ class MessagesService(
         // PDUs and is what Verizon's MMSC expects.
         // Fork: Dispatching is committed before the hand-off; Processed (or a callback
         // outcome) after it. See RecipientDispatcher.
-        when (val outcome = RecipientDispatcher(machine) { holdReason() }.dispatchAll(id) {
+        when (val outcome = RecipientDispatcher(machine) { holdReason(it) }.dispatchAll(id, recipients.size) {
             mmsSender.send(id, recipients, decryptedContent, subscriptionId, fromMsisdn)
         }) {
             is RecipientDispatcher.Outcome.Rejected -> logsService.insert(
@@ -706,7 +719,7 @@ class MessagesService(
 
                 // Fork: durable dispatch tracking - Dispatching is committed before
                 // the hand-off, so a crash can never lead to a resend.
-                val outcome = RecipientDispatcher(machine) { holdReason() }.dispatch(id, sourcePhoneNumber) {
+                val outcome = RecipientDispatcher(machine) { holdReason(it) }.dispatch(id, sourcePhoneNumber) {
                     val normalizedPhoneNumber = decryptAndNormalizePhone(
                         sourcePhoneNumber, message.isEncrypted, request.params.skipPhoneValidation,
                     )

@@ -6,7 +6,10 @@ import java.lang.reflect.Field
 import java.lang.reflect.Type
 import java.util.Collections
 import java.util.Date
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import me.capcom.smsgateway.data.entities.Message
@@ -32,6 +35,7 @@ import org.junit.Test
  * Persistent emergency stop and priority-independent sending limits
  * (gniewkob/android-sms-gateway fork). Synthetic numbers only; no real transport.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal class EmergencyStopAndLimitsTest {
 
     private class PendingAwareDao : FakeMessagesDao() {
@@ -166,7 +170,7 @@ internal class EmergencyStopAndLimitsTest {
         }
 
         val single = dispatcher.dispatch("m1", phone) { handOffs++ }
-        val all = dispatcher.dispatchAll("m1") { handOffs++ }
+        val all = dispatcher.dispatchAll("m1", 1) { handOffs++ }
 
         assertEquals(RecipientDispatcher.Outcome.Held(RecipientDispatcher.Hold.EmergencyStop), single)
         assertEquals(RecipientDispatcher.Outcome.Held(RecipientDispatcher.Hold.EmergencyStop), all)
@@ -222,6 +226,68 @@ internal class EmergencyStopAndLimitsTest {
 
         assertNull(service.quotaWaitMs())
         assertNull(service.holdReason())
+    }
+
+    @Test
+    fun batchNeedsRoomForEveryRecipient() {
+        val dao = FakeMessagesDao()
+        dao.recordDispatches("earlier", listOf("+447700900441"), System.currentTimeMillis())
+        val service = serviceWith(dao, limitedSettings(perMinute = 3))
+
+        assertNull("1 used + 2 = 3 fits", service.holdReason(2))
+        assertEquals("1 used + 3 > 3", RecipientDispatcher.Hold.Quota, service.holdReason(3))
+        assertEquals("4 can never fit a limit of 3", RecipientDispatcher.Hold.ExceedsLimit, service.holdReason(4))
+    }
+
+    @Test
+    fun batchLargerThanTheWholeLimitFailsWithoutAnyHandOff() = runBlocking {
+        val dao = FakeMessagesDao()
+        val phones = listOf("+447700900451", "+447700900452", "+447700900453", "+447700900454")
+        dao.seed("mms", seedRecipients = phones.map { it to ProcessingState.Pending })
+        val service = serviceWith(dao, limitedSettings(perMinute = 3))
+        var handOffs = 0
+
+        val outcome = RecipientDispatcher(MessageStateService(dao, EventBus())) { service.holdReason(it) }
+            .dispatchAll("mms", phones.size) { handOffs++ }
+
+        assertTrue(outcome is RecipientDispatcher.Outcome.Rejected)
+        assertEquals(0, handOffs)
+        phones.forEach { assertEquals(ProcessingState.Failed, dao.recipientState("mms", it)) }
+        assertTrue("never marked as dispatched", dao.recipientHistory.none { it.state == ProcessingState.Dispatching })
+    }
+
+    @Test
+    fun limitWaitPicksUpChangedSettingsWithinOneRecheck() = runTest {
+        val dao = FakeMessagesDao()
+        dao.recordDispatches("earlier", listOf("+447700900461"), System.currentTimeMillis())
+        val settings = limitedSettings(perMinute = 1)
+        val service = serviceWith(dao, settings)
+
+        val waiting = launch { service.applyLimit() }
+        advanceTimeBy(30_000)
+        assertTrue("still waiting for the limit", waiting.isActive)
+
+        settings.import(mapOf("limit_period" to "Disabled"))
+        advanceTimeBy(61_000)
+
+        assertTrue("wait ends after the next re-check, not after the old window", waiting.isCompleted)
+    }
+
+    @Test
+    fun emergencyStopEndsALimitWait() = runTest {
+        val dao = FakeMessagesDao()
+        dao.recordDispatches("earlier", listOf("+447700900471"), System.currentTimeMillis())
+        val kv = PersistentKv()
+        val settings = MessagesSettings(kv)
+        settings.import(mapOf("limit_period" to "PerDay", "limit_value" to 1))
+        val service = serviceWith(dao, settings)
+
+        val waiting = launch { service.applyLimit() }
+        advanceTimeBy(1_000)
+        settings.import(mapOf("emergency_stop" to true))
+        advanceTimeBy(61_000)
+
+        assertTrue(waiting.isCompleted)
     }
 
     @Test

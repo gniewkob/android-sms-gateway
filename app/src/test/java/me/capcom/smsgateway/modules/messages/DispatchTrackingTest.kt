@@ -236,7 +236,7 @@ internal class DispatchTrackingTest {
         var handOffs = 0
 
         try {
-            h.process.dispatcher.dispatchAll("m1") {
+            h.process.dispatcher.dispatchAll("m1", 2) {
                 handOffs++
                 throw SimulatedProcessDeath()
             }
@@ -244,7 +244,7 @@ internal class DispatchTrackingTest {
         }
         h.restart()
         h.recovery().run()
-        val second = h.process.dispatcher.dispatchAll("m1") { handOffs++ }
+        val second = h.process.dispatcher.dispatchAll("m1", 2) { handOffs++ }
 
         assertEquals(1, handOffs)
         assertEquals(RecipientDispatcher.Outcome.Skipped, second)
@@ -257,7 +257,7 @@ internal class DispatchTrackingTest {
         val h = harness()
         h.dao.seed("m1", seedRecipients = listOf(r1 to ProcessingState.Pending, r2 to ProcessingState.Pending))
 
-        val outcome = h.process.dispatcher.dispatchAll("m1") { throw IllegalStateException("synthetic rejection") }
+        val outcome = h.process.dispatcher.dispatchAll("m1", 2) { throw IllegalStateException("synthetic rejection") }
 
         assertTrue(outcome is RecipientDispatcher.Outcome.Rejected)
         assertEquals(ProcessingState.Failed, h.dao.recipientState("m1", r1))
