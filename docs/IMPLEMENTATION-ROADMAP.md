@@ -6,13 +6,15 @@ Baseline: `d009031b0ef7cd34e7e058c1957c2019ea4db85c`. Finding IDs refer to
 Principles: fix correctness before features; offer generic fixes upstream first;
 keep every step reversible and behind green unit tests; report readiness per track.
 
+**Scope update (2026-12-03):** [ADR-0003](adr/0003-mydevil-runtime.md) sets MyDevil as the preferred runtime host and narrows MVP operations to basic health and queue status. Mac mini is development/QA only. A custom dashboard, MCP, fleet and MMS expansion are not MVP. Verify the provider before deployment; see [MyDevil DEV](MYDEVIL-DEV.md).
+
 ## Sequence overview
 
 | Release | Theme | Exit criterion |
 |---|---|---|
 | **R0** | Foundations (no functional change) | Fork CI runs unit tests and the build on every PR with placeholder config; requirements confirmed |
 | **R1** | Delivery correctness and containment | No resend after crash/reboot (fault-injection tests green); exported/backup exposures closed |
-| **R2** | Appliance flavor: security and cloud independence | `appliance` APK builds without google-services; TLS local API; no outbound calls with cloud off (emulator capture) |
+| **R2** | Appliance flavor: security and cloud independence | `appliance` APK builds without google-services; outbound HTTPS/SSE to private backend, no phone-side listener; approved outbound destinations only (emulator capture) |
 | **R3** | Operations and platform currency | Health/metrics complete; FGS model decided; SDK bump plan executed |
 | **R4** | Field validation | Emulator soak + approved physical-device test plan executed; production-readiness review |
 
@@ -112,5 +114,5 @@ upstream MMS code stays as is; no new MMS work.
 | Upstream declines state-model changes | Fork diverges in the hottest file | Make `Unknown` additive and flag-gated; keep fork patch small |
 | Upstream clients reject unknown enum value | Client breakage | Check client SDKs in R1-1; gate behind API flag if needed |
 | Ktor/Netty upgrade breaks Android runtime (Netty on ART) | Build or runtime failures | Upgrade in small steps; emulator tests (R0-5) before merge |
-| Self-hosted backend unavailable (Mac mini down, network change) | No sending; queue builds up on the backend | Health monitoring of backend and device; documented manual fallback; no retries of ambiguous sends |
+| Self-hosted backend unavailable (hosting or network outage) | No sending; queue builds up on the backend | Health monitoring of backend and device; documented manual fallback; no retries of ambiguous sends |
 | No runtime test path until R4 | Unverified claims | Keep readiness tracks separate; no "ready" label without evidence |
