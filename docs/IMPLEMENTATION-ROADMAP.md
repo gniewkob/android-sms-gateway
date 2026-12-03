@@ -39,7 +39,7 @@ Upstream: **U** = offer upstream, **F** = fork-only, **U?** = discuss with maint
 | R1-2 | Persist dispatch marker before `SmsManager`/`MmsSender`; startup reconciliation `Dispatching → Unknown`; no auto-resend | DEL-01 | BLOCKER | M | U |
 | R1-3 | Fault-injection unit tests: throw/kill between dispatch and persist for SMS, multipart, data, MMS; reboot simulation | DEL-01 | BLOCKER | M | U |
 | R1-4 | Periodic reconciliation `Processed` older than window → `Unknown`; setting for window | DEL-02 | BLOCKER | S | U |
-| R1-5 | `retryOnUnknown` opt-in per message + operator retry endpoint | DEL-02 | IMPORTANT | M | U? |
+| R1-5 | Persistent emergency stop honoured by all send paths after process death and reboot; sending limits independent of priority | — | BLOCKER (product) | M | U? |
 | R1-6 | `receivers.EventsReceiver` → `exported="false"`; emulator test that callbacks still arrive | SEC-01 | IMPORTANT | S | U |
 | R1-7 | `BROADCAST_SMS` permission on `MessagesReceiver` (manifest + dynamic) | SEC-02 | IMPORTANT | S | U |
 | R1-8 | Appliance manifest overlay: `allowBackup="false"` + `dataExtractionRules` excluding all | SEC-06 | BLOCKER | S | F (rules U?) |
@@ -61,7 +61,7 @@ R1-2 is therefore the first code change of Phase 2.
 |---|---|---|---|---|---|
 | R2-1 | `appliance`/`upstream` product flavors; google-services plugin + Firebase only in `upstream`; `PushTransport` seam with no-op | CLD-01 | IMPORTANT | M | F (seam U?) |
 | R2-2 | Disable FCM auto-init unless cloud mode on; skip public-IP lookup when cloud off; verify with emulator network capture | CLD-02, CLD-03 | IMPORTANT | S | U |
-| R2-3 | TLS for local API (Keystore-backed key, self-signed cert, fingerprint in UI and `/device`), configurable bind address, HTTP disabled on non-loopback in appliance | SEC-03 | BLOCKER¹ | L | U? |
+| R2-3 | Transport per ADR-0001 (device-initiated HTTPS to a self-hosted backend); local API disabled in the appliance flavor | SEC-03 | BLOCKER¹ | M | F |
 | R2-4 | Basic auth limited to `/auth/token` in appliance; ≥128-bit generated password; constant-time compare; per-IP backoff; failed-login log | SEC-04 | IMPORTANT | M | U |
 | R2-5 | Keystore-wrapped secrets for password, JWT secret, passphrase, signing key, private token + migration | SEC-05 | IMPORTANT | M | U |
 | R2-6 | Appliance network security config: system anchors only; upstream CA scoped to its domain or removed; per-webhook custom CA | SEC-07 | IMPORTANT | S | F |
@@ -99,7 +99,11 @@ R1-2 is therefore the first code change of Phase 2.
 
 | Immediate (next 2 sprints) | Long-term |
 |---|---|
-| R0-1…R0-4, R1-1…R1-4, R1-6…R1-8 | TLS + mTLS fleet model, metrics, SDK 35, field validation, possible core-library extraction (ARCHITECTURE option C) if flavor seams grow |
+| R0-1…R0-5, R1-1…R1-8 | Self-hosted backend hardening, metrics, SDK 35, field validation, possible core-library extraction (ARCHITECTURE option C) if flavor seams grow |
+
+Out of the initial MVP (product decision, 2026-12-03): MMS, multi-device failover, MCP,
+external business integrations, any automated retry of ambiguous transmissions. Existing
+upstream MMS code stays as is; no new MMS work.
 
 ## Risks to the plan
 
@@ -108,5 +112,5 @@ R1-2 is therefore the first code change of Phase 2.
 | Upstream declines state-model changes | Fork diverges in the hottest file | Make `Unknown` additive and flag-gated; keep fork patch small |
 | Upstream clients reject unknown enum value | Client breakage | Check client SDKs in R1-1; gate behind API flag if needed |
 | Ktor/Netty upgrade breaks Android runtime (Netty on ART) | Build or runtime failures | Upgrade in small steps; emulator tests (R0-5) before merge |
-| Keystore key export to Netty TLS is awkward | R2-3 slips | Spike first (2 days); fallback T2/T4 as compensating control |
+| Self-hosted backend unavailable (Mac mini down, network change) | No sending; queue builds up on the backend | Health monitoring of backend and device; documented manual fallback; no retries of ambiguous sends |
 | No runtime test path until R4 | Unverified claims | Keep readiness tracks separate; no "ready" label without evidence |
