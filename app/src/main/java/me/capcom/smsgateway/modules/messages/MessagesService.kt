@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): durable dispatch tracking
+// (Dispatching before hand-off, recovery to Unknown, no resend of ambiguous sends).
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import android.Manifest
@@ -288,6 +291,11 @@ class MessagesService(
 
     internal suspend fun sendPendingMessages() {
         try {
+            // Fork: resolve interrupted / unconfirmed dispatches to Unknown before sending
+            // anything (see recoverDispatches for why it is skipped while the send mutex
+            // is held by another worker of this process).
+            recoverDispatches()
+
             var previousPriority = Message.PRIORITY_MIN
 
             while (true) {
@@ -340,6 +348,27 @@ class MessagesService(
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun recoverDispatches() {
+        // Only when no other worker of this process holds the send mutex. A holder either
+        // is dispatching right now (its Dispatching rows are in flight and must NOT be
+        // resolved) or ran this recovery itself when it started, after the last process
+        // death - so skipping here is safe and recovering would not be.
+        if (!sendMutex.tryLock()) return
+        val result = try {
+            withContext(NonCancellable) { DispatchRecovery(dao, machine).run() }
+        } finally {
+            sendMutex.unlock()
+        }
+        if (result.interrupted > 0 || result.unconfirmed > 0) {
+            logsService.insert(
+                LogEntry.Priority.WARN,
+                MODULE_NAME,
+                "Recipients resolved to Unknown (not resent)",
+                mapOf("interrupted" to result.interrupted, "unconfirmed" to result.unconfirmed),
+            )
         }
     }
 
@@ -421,15 +450,26 @@ class MessagesService(
             }
             return true
         } catch (e: Exception) {
-            e.printStackTrace()
-            machine.transitionRecipients(
-                request.message.id,
-                ProcessingState.Failed,
-                "Can't send message: " + e.message
+            logsService.insert(
+                LogEntry.Priority.ERROR,
+                MODULE_NAME,
+                "Can't send message: " + e.message,
+                mapOf("stacktrace" to e.stackTraceToString()),
             )
+            // Fork: only recipients that were never dispatched may become Failed. A
+            // recipient already Dispatching/Processed may have been handed to the
+            // transport; marking it Failed could lead a client to resend it.
+            failUndispatchedRecipients(request.message.id, "Can't send message: " + e.message)
         }
 
         return false
+    }
+
+    private suspend fun failUndispatchedRecipients(id: String, error: String) {
+        val row = dao.get(id) ?: return
+        row.recipients
+            .filter { it.state == ProcessingState.Pending }
+            .forEach { machine.transitionRecipient(id, it.phoneNumber, ProcessingState.Failed, error) }
     }
 
     private suspend fun sendMMS(request: StoredSendRequest) {
@@ -476,20 +516,18 @@ class MessagesService(
         // Don't set fromMsisdn — insert-address-token lets the MMSC fill
         // the From field, which matches how Google Messages composes its
         // PDUs and is what Verizon's MMSC expects.
-        mmsSender.send(id, recipients, decryptedContent, subscriptionId, fromMsisdn)
-
-        // Move all recipients out of Pending immediately so the worker loop
-        // does not re-pull this message while we wait for ACTION_MMS_SENT.
-        // State transitions to Sent/Failed are driven by processStateIntent.
-        // Only transition recipients that are still Pending: if the
-        // ACTION_MMS_SENT callback already recorded Sent/Failed, the terminal
-        // state must not be overwritten.
-        try {
-            machine.transitionRecipients(id, ProcessingState.Processed)
-        } catch (_: IllegalStateException) {
-            // The ACTION_MMS_SENT callback already advanced recipients to
-            // Sent/Failed before this call executed. This is a benign race
-            // condition; the callback owns the final state.
+        // Fork: Dispatching is committed before the hand-off; Processed (or a callback
+        // outcome) after it. See RecipientDispatcher.
+        when (val outcome = RecipientDispatcher(machine).dispatchAll(id) {
+            mmsSender.send(id, recipients, decryptedContent, subscriptionId, fromMsisdn)
+        }) {
+            is RecipientDispatcher.Outcome.Rejected -> logsService.insert(
+                LogEntry.Priority.ERROR,
+                MODULE_NAME,
+                "Can't send MMS: " + outcome.cause.message,
+                mapOf("stacktrace" to outcome.cause.stackTraceToString()),
+            )
+            else -> Unit
         }
     }
 
@@ -616,30 +654,32 @@ class MessagesService(
                     )
                 }
 
-                try {
+                // Fork: durable dispatch tracking - Dispatching is committed before
+                // the hand-off, so a crash can never lead to a resend.
+                val outcome = RecipientDispatcher(machine).dispatch(id, sourcePhoneNumber) {
                     val normalizedPhoneNumber = decryptAndNormalizePhone(
                         sourcePhoneNumber, message.isEncrypted, request.params.skipPhoneValidation,
                     )
 
                     sendFn(normalizedPhoneNumber, sentIntent, deliveredIntent)
+                }
 
-                    machine.transitionRecipient(id, sourcePhoneNumber, ProcessingState.Processed)
-                } catch (th: Throwable) {
-                    logsService.insert(
+                when (outcome) {
+                    is RecipientDispatcher.Outcome.Rejected -> logsService.insert(
                         LogEntry.Priority.ERROR,
                         MODULE_NAME,
-                        "Can't send message: " + th.message,
-                        mapOf(
-                            "stacktrace" to th.stackTraceToString(),
+                        "Can't send message: " + outcome.cause.message,
+                        mapOf("stacktrace" to outcome.cause.stackTraceToString()),
+                    )
+                    is RecipientDispatcher.Outcome.HandedOff -> if (!outcome.persisted) {
+                        logsService.insert(
+                            LogEntry.Priority.ERROR,
+                            MODULE_NAME,
+                            "Handed off but state not persisted; will resolve to Unknown",
+                            mapOf("message" to id),
                         )
-                    )
-
-                    machine.transitionRecipient(
-                        id,
-                        sourcePhoneNumber,
-                        ProcessingState.Failed,
-                        "sendSMS: " + th.message
-                    )
+                    }
+                    RecipientDispatcher.Outcome.Skipped -> Unit
                 }
             }
     }

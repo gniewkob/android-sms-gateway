@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): fork-only states mapped for
+// API compatibility; opt-in extendedStates query parameter.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.localserver.routes
 
 import android.content.Context
@@ -16,6 +19,7 @@ import me.capcom.smsgateway.data.entities.MessageWithRecipients
 import me.capcom.smsgateway.domain.EntitySource
 import me.capcom.smsgateway.domain.MessageContent
 import me.capcom.smsgateway.domain.ProcessingState
+import me.capcom.smsgateway.domain.ProcessingStateCompat
 import me.capcom.smsgateway.domain.WebhookDelivery
 import me.capcom.smsgateway.helpers.DateTimeParser
 import me.capcom.smsgateway.modules.incoming.db.IncomingMessageType
@@ -59,6 +63,8 @@ class MessagesRoutes(
                 ?.let { ProcessingState.valueOf(it) }
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+            // Fork: opt-in exposure of the Unknown state (default responses stay compatible).
+            val extendedStates = call.request.queryParameters["extendedStates"] == "true"
             val includeContent = call.request.queryParameters["includeContent"]?.let {
                 it.toBooleanStrictOrNull() ?: run {
                     call.respond(
@@ -130,7 +136,7 @@ class MessagesRoutes(
 
             call.respond(
                 messages.map {
-                    it.toDomain(requireNotNull(settings.deviceId), includeContent)
+                    it.toDomain(requireNotNull(settings.deviceId), includeContent, extendedStates)
                 }
             )
         }
@@ -241,7 +247,8 @@ class MessagesRoutes(
             call.respond(
                 message.toDomain(
                     requireNotNull(settings.deviceId),
-                    includeContent = true
+                    includeContent = true,
+                    extendedStates = call.request.queryParameters["extendedStates"] == "true",
                 )
             )
         }
@@ -302,12 +309,15 @@ class MessagesRoutes(
 
 internal fun MessageWithRecipients.toDomain(
         deviceId: String,
-        includeContent: Boolean = false
+        includeContent: Boolean = false,
+        extendedStates: Boolean = false,
     ): me.capcom.smsgateway.modules.localserver.domain.messages.Message {
+        // Fork: fork-only states mapped for API compatibility (ProcessingStateCompat).
+        val mapState = { s: ProcessingState -> ProcessingStateCompat.forLocalApi(s, extendedStates) }
         return me.capcom.smsgateway.modules.localserver.domain.messages.Message(
             id = message.id,
             deviceId = deviceId,
-            state = message.state,
+            state = mapState(message.state),
             createdAt = Date(message.createdAt),
             isHashed = false,
             isEncrypted = message.isEncrypted,
@@ -349,13 +359,14 @@ internal fun MessageWithRecipients.toDomain(
             recipients = recipients.map {
                 me.capcom.smsgateway.modules.localserver.domain.messages.Message.Recipient(
                     it.phoneNumber,
-                    it.state,
+                    mapState(it.state),
                     it.error
                 )
             },
-            states = states.associate {
-                it.state to Date(it.updatedAt)
-            },
+            states = ProcessingStateCompat.mapHistory(
+                states.associate { it.state to Date(it.updatedAt) },
+                mapState,
+            ),
             scheduleAt = message.scheduleAt,
         )
     }

@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): fake implements the
+// dispatch-tracking recovery queries.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import androidx.lifecycle.LiveData
@@ -139,6 +142,13 @@ class MessagesServiceTest {
 
         override suspend fun truncateLog(until: Long) =
             throw UnsupportedOperationException("not used in dispatch test")
+
+        // Fork: dispatch-tracking recovery queries (out of scope for this test).
+        override fun selectRecipientsInState(state: String): List<me.capcom.smsgateway.data.entities.MessageRecipient> =
+            emptyList()
+
+        override fun selectProcessedRecipientsBefore(cutoff: Long): List<me.capcom.smsgateway.data.entities.MessageRecipient> =
+            emptyList()
     }
 
     private fun messagesServiceWith(fake: MessagesDao): MessagesService {

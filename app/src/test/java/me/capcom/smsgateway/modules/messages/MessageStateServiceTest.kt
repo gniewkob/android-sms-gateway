@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): fake implements the dispatch-tracking recovery queries.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import com.google.gson.GsonBuilder
@@ -204,6 +206,22 @@ internal open class FakeMessagesDao : MessagesDao {
     }
 
     override suspend fun truncateLog(until: Long) = Unit
+    //#endregion
+
+    //#region Fork: dispatch-tracking recovery queries (mirror the Room SQL)
+    override fun selectRecipientsInState(state: String): List<MessageRecipient> =
+        recipients.values.filter { it.state.name == state }
+
+    override fun selectProcessedRecipientsBefore(cutoff: Long): List<MessageRecipient> =
+        recipients.values.filter { r ->
+            if (r.state != ProcessingState.Processed) return@filter false
+            // INSERT ... OnConflict IGNORE keeps the FIRST Processed history row.
+            val processedAt = recipientHistory.firstOrNull {
+                it.messageId == r.messageId && it.phoneNumber == r.phoneNumber && it.state == ProcessingState.Processed
+            }?.updatedAt
+            val message = messages[r.messageId] ?: return@filter false
+            (processedAt ?: message.processedAt ?: message.createdAt) < cutoff
+        }
     //#endregion
 
     //#region Unused reads (not exercised by MessageStateService tests)

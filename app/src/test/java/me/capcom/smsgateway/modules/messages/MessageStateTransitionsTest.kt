@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): matrix extended with Dispatching and Unknown.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import me.capcom.smsgateway.domain.ProcessingState
@@ -9,11 +11,12 @@ import org.junit.Test
 
 class MessageStateTransitionsTest {
 
-    // Spec matrix (6 states), excluding self-transitions (self is an allowed noop, no DB write).
+    // Spec matrix (6 upstream + 2 fork states), excluding self-transitions (self is an allowed noop, no DB write).
     // Both scopes share this identical table: the gateway/server-side async-cancel
     // marker is resolved before local processing and never enters the local domain.
     private val expected: Map<ProcessingState, Set<ProcessingState>> = mapOf(
         ProcessingState.Pending to setOf(
+            ProcessingState.Dispatching,
             ProcessingState.Processed,
             ProcessingState.Sent,
             ProcessingState.Delivered,
@@ -21,11 +24,38 @@ class MessageStateTransitionsTest {
             ProcessingState.Cancelled
         ),
         ProcessingState.Cancelled to setOf(ProcessingState.Sent, ProcessingState.Delivered, ProcessingState.Failed),
-        ProcessingState.Processed to setOf(ProcessingState.Sent, ProcessingState.Delivered, ProcessingState.Failed),
+        ProcessingState.Processed to setOf(
+            ProcessingState.Sent, ProcessingState.Delivered, ProcessingState.Failed, ProcessingState.Unknown
+        ),
         ProcessingState.Sent to setOf(ProcessingState.Delivered, ProcessingState.Failed),
         ProcessingState.Delivered to setOf(ProcessingState.Failed),
-        ProcessingState.Failed to emptySet()
+        ProcessingState.Failed to emptySet(),
+        // Fork: durable dispatch tracking.
+        ProcessingState.Dispatching to setOf(
+            ProcessingState.Processed, ProcessingState.Sent, ProcessingState.Delivered,
+            ProcessingState.Failed, ProcessingState.Unknown
+        ),
+        ProcessingState.Unknown to setOf(ProcessingState.Sent, ProcessingState.Delivered, ProcessingState.Failed)
     )
+
+    @Test
+    fun noStateEverReturnsToPendingExceptSelf() {
+        Scope.values().forEach { scope ->
+            ProcessingState.values().filter { it != ProcessingState.Pending }.forEach { from ->
+                assertFalse("$scope [$from -> Pending]", MessageStateTransitions.canTransition(from, ProcessingState.Pending, scope))
+            }
+        }
+    }
+
+    @Test
+    fun dispatchingAndUnknownCanNeverBeCancelledOrRedispatched() {
+        listOf(ProcessingState.Dispatching, ProcessingState.Unknown).forEach { from ->
+            assertFalse(MessageStateTransitions.canTransition(from, ProcessingState.Cancelled, Scope.Recipient))
+        }
+        assertFalse(MessageStateTransitions.canTransition(ProcessingState.Unknown, ProcessingState.Processed, Scope.Recipient))
+        assertFalse(MessageStateTransitions.canTransition(ProcessingState.Unknown, ProcessingState.Dispatching, Scope.Recipient))
+        assertFalse(MessageStateTransitions.canTransition(ProcessingState.Processed, ProcessingState.Dispatching, Scope.Recipient))
+    }
 
     @Test
     fun messageScopeCoversEveryOrderedPair() {
