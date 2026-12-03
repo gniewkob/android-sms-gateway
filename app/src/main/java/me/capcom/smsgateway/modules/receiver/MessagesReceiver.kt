@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): receiver sender permissions.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.receiver
 
 import android.content.BroadcastReceiver
@@ -96,9 +98,9 @@ class MessagesReceiver : BroadcastReceiver(), KoinComponent {
                 addAction(Intents.SMS_RECEIVED_ACTION)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(INSTANCE, textFilter, Context.RECEIVER_EXPORTED)
+                appContext.registerReceiver(INSTANCE, textFilter, android.Manifest.permission.BROADCAST_SMS, null, Context.RECEIVER_EXPORTED)
             } else {
-                appContext.registerReceiver(INSTANCE, textFilter)
+                appContext.registerReceiver(INSTANCE, textFilter, android.Manifest.permission.BROADCAST_SMS, null)
             }
 
             val dataFilter = IntentFilter().apply {
@@ -107,9 +109,9 @@ class MessagesReceiver : BroadcastReceiver(), KoinComponent {
                 addDataAuthority("*", "53739")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(INSTANCE, dataFilter, Context.RECEIVER_EXPORTED)
+                appContext.registerReceiver(INSTANCE, dataFilter, android.Manifest.permission.BROADCAST_SMS, null, Context.RECEIVER_EXPORTED)
             } else {
-                appContext.registerReceiver(INSTANCE, dataFilter)
+                appContext.registerReceiver(INSTANCE, dataFilter, android.Manifest.permission.BROADCAST_SMS, null)
             }
         }
 
