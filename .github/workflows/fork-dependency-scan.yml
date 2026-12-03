@@ -1,0 +1,59 @@
+# Fork-owned dependency scan: resolves the debug runtime classpath and checks every
+# coordinate against OSV. Report-only (see docs/CI.md). No secrets.
+name: Fork dependency scan
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "**/*.gradle"
+      - "gradle/**"
+      - "gradle.properties"
+      - ".github/workflows/fork-dependency-scan.yml"
+      - "scripts/ci/osv_scan.py"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  osv:
+    if: github.repository == 'gniewkob/android-sms-gateway'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA_UNDER_TEST: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA_UNDER_TEST }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Placeholder google-services.json (non-production)
+        run: scripts/ci/placeholder-google-services.sh
+
+      - name: Resolve dependency tree
+        run: |
+          mkdir -p ci-out
+          ./gradlew --no-daemon -q :app:dependencies --configuration debugRuntimeClasspath > ci-out/dependencies.txt
+
+      - name: OSV scan
+        run: python3 scripts/ci/osv_scan.py ci-out/dependencies.txt ci-out/osv-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-scan-${{ env.SHA_UNDER_TEST }}
+          path: ci-out/
+          retention-days: 30

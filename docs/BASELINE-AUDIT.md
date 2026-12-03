@@ -164,7 +164,7 @@ Command: `./gradlew --no-daemon assembleDebug` with the placeholder `google-serv
 | Package / version | `me.capcom.smsgateway`, versionCode 1, versionName 1.0.0 |
 | SDK | minSdk 21, targetSdk 33, compileSdk 33 |
 | Signature | Android Debug certificate (`CN=Android Debug`), SHA-256 `5a31568e…0af6` |
-| Firebase | Placeholder project; the APK cannot reach a real Firebase project |
+| Firebase | Placeholder project. This does **not** establish that the APK makes no Firebase or Google network calls; no runtime network evidence was collected |
 
 Release, `insecure` and bundle builds were **not attempted**: they require the release
 signing key, which must not be used in this phase.

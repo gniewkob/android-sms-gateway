@@ -105,7 +105,7 @@ configuration per variant, or a conditional apply). Firebase types used in share
 ```
 Pending ──► Dispatching ──► Processed ──► Sent ──► Delivered
    │            │               │           │
-   │            └── (restart) ──┴── (timeout/reboot) ──► Unknown ──(explicit retry policy)──► Pending
+   │            └── (restart) ──┴── (timeout/reboot) ──► Unknown   (final; never resent by the gateway)
    └──► Cancelled                any ──► Failed (terminal)
 ```
 
@@ -116,25 +116,21 @@ Pending ──► Dispatching ──► Processed ──► Sent ──► Deliv
 3. **Unknown** (new, exposed on the API and in webhooks): set by a reconciliation step at
    startup for `Dispatching` rows and by a periodic worker for `Processed` rows older than
    a configurable window (default proposal: 10 minutes). Never resent automatically.
-4. **Retry from Unknown** only when the message was submitted with an explicit opt-in
-   (`retryOnUnknown: true`) or by an operator/API action. Default: at-most-once.
+4. **No retry from Unknown.** The gateway never resends an ambiguous transmission: no
+   retry flag, policy, endpoint or job (product decision, 2026-12-03). A client that decides
+   to send again submits a new message with a new id. Recovery never resets `Unknown` or
+   `Dispatching` to `Pending`. The gateway does not claim exactly-once carrier delivery.
 5. **Multipart**: per-part callbacks; recipient becomes `Sent` when all parts report OK,
    `Failed` when any part fails, `Unknown` on timeout.
 6. API compatibility: `Unknown` is additive. Before release, check that the upstream client
    libraries tolerate an unknown enum value; if not, gate it behind a request flag or API
    version header.
 
-## 5. Local API transport options
+## 5. Transport
 
-| Option | Pros | Cons | Fit |
-|---|---|---|---|
-| T1. TLS in Ktor (`sslConnector`) with a key generated in Android Keystore, self-signed cert, fingerprint shown in UI and on `/device` for pinning | No extra hardware; end-to-end | Keystore-to-Netty key bridging needs care; clients must pin | **Preferred default** |
-| T2. Bind to `127.0.0.1` + TLS-terminating reverse proxy elsewhere (USB/ADB reverse, VPN sidecar) | Simple app change | Extra moving parts; proxy on Android is non-trivial | For lab or tethered setups |
-| T3. mTLS for machine clients on top of T1 | Strong client identity, removes Basic | Certificate lifecycle to run | Phase 3+ for production fleets |
-| T4. WireGuard/VPN-only network, HTTP inside | No app change | Security depends on network discipline | Compensating control only |
-
-In every option: configurable bind address, Basic auth restricted to token minting,
-constant-time compare, failed-login backoff.
+Superseded by `docs/adr/0001-appliance-transport.md`. The earlier preference for a native
+TLS endpoint on the phone (Phase 1 draft) is withdrawn; no custom Android TLS
+implementation is planned.
 
 ## 6. Observability target
 
@@ -155,5 +151,5 @@ constant-time compare, failed-login backoff.
 | `domain/ProcessingState.kt`, `MessageStateTransitions.kt`, DAO + migration | DEL-02 | Upstream PR; agree schema version numbering |
 | `AndroidManifest.xml` | SEC-01/02/06, FGS types | `src/appliance/AndroidManifest.xml` overlay with `tools:replace` / `tools:node` |
 | `app/build.gradle`, `build.gradle` | Flavors, conditional google-services, dependency upgrades | One fork-owned block; dependency upgrades upstream-first |
-| `modules/localserver/WebService.kt` | TLS, bind address, error bodies | Extract server configuration into a provider class |
+| `modules/localserver/WebService.kt` | Bind address, error bodies (local mode only, see ADR-0001) | Extract server configuration into a provider class |
 | `res/xml/network_security_config.xml` | SEC-07 | Flavor-specific resource |

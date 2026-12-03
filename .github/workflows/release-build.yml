@@ -1,3 +1,6 @@
+# Modified by the gniewkob/android-sms-gateway fork (2026): jobs guarded to run only in
+# capcom6/android-sms-gateway (upstream publication/deployment; needs upstream secrets).
+# Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 name: Release
 
 on:
@@ -10,6 +13,7 @@ jobs:
       matrix:
         build-type: [release, insecure]
     name: Build ${{ matrix.build-type }}
+    if: github.repository == 'capcom6/android-sms-gateway'
     uses: ./.github/workflows/build-apk.yml
     with:
       version-name: ${{ github.ref_name }}
@@ -23,6 +27,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
+    if: github.repository == 'capcom6/android-sms-gateway'
     needs: [build]
     steps:
       - uses: actions/download-artifact@v4

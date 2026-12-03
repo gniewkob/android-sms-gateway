@@ -1,0 +1,109 @@
+# Fork-owned CI for the SMS Gateway Appliance fork (gniewkob/android-sms-gateway).
+# Uses no repository secrets and no production configuration. See docs/CI.md.
+name: Fork CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests-and-debug-apk:
+    if: github.repository == 'gniewkob/android-sms-gateway'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Exact commit under test: the PR head for pull requests, otherwise the pushed SHA.
+      SHA_UNDER_TEST: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA_UNDER_TEST }}
+          persist-credentials: false
+
+      - name: Verify checked-out SHA
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "expected=$SHA_UNDER_TEST actual=$actual"
+          test "$actual" = "$SHA_UNDER_TEST"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle (cache read-only on pull requests)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Write placeholder google-services.json (non-production)
+        run: scripts/ci/placeholder-google-services.sh
+
+      - name: Unit tests and debug APK
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+
+      - name: Test summary
+        if: always()
+        run: |
+          mkdir -p ci-out
+          python3 scripts/ci/test_report.py app/build/test-results/testDebugUnitTest ci-out/unit-test-summary.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: APK checksum and build record
+        if: success()
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$apk" | tee ci-out/app-debug.apk.sha256
+          python3 - <<'PY'
+          import json, os, hashlib
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          record = {
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "sha": os.environ["SHA_UNDER_TEST"],
+              "event": os.environ["GITHUB_EVENT_NAME"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "apk": os.path.basename(apk),
+              "apk_bytes": os.path.getsize(apk),
+              "apk_sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(),
+              "firebase_config": "placeholder (non-production); no runtime network evidence",
+          }
+          json.dump(record, open("ci-out/build-record.json", "w"), indent=2)
+          PY
+          echo "APK SHA-256: \`$(cut -d' ' -f1 ci-out/app-debug.apk.sha256)\` (commit \`$SHA_UNDER_TEST\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test reports (JUnit XML + HTML)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ env.SHA_UNDER_TEST }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+            ci-out/unit-test-summary.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload debug APK and checksum
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-${{ env.SHA_UNDER_TEST }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            ci-out/app-debug.apk.sha256
+            ci-out/build-record.json
+          retention-days: 14
+          if-no-files-found: error
