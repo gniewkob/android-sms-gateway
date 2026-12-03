@@ -1,0 +1,81 @@
+# Fork-owned emulator test harness: runs app/src/androidTest on an Android emulator.
+# Manual and weekly only (emulator minutes are expensive). No secrets, no physical devices.
+name: Fork emulator tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      api-level:
+        description: Emulator API level
+        default: "30"
+        required: true
+  schedule:
+    - cron: "41 3 * * 6"
+
+permissions:
+  contents: read
+
+jobs:
+  connected-tests:
+    if: github.repository == 'gniewkob/android-sms-gateway'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      API_LEVEL: ${{ github.event.inputs.api-level || '30' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Placeholder google-services.json (non-production)
+        run: scripts/ci/placeholder-google-services.sh
+
+      # Run via `am instrument` rather than `connectedDebugAndroidTest`, as upstream's
+      # instrumented-tests.yml does: the Unified Test Platform launcher bundled with
+      # AGP 8.1.2 fails on API 35 (protobuf IllegalAccessError, "0 tests"). The explicit
+      # result check fails the job unless at least one test ran and none failed.
+      - name: Run instrumented tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p ci-out
+            ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w me.capcom.smsgateway.test/androidx.test.runner.AndroidJUnitRunner | tee ci-out/instrumented-output.txt
+            if ! grep -qE "OK \([1-9][0-9]* tests?\)" ci-out/instrumented-output.txt || grep -q "FAILURES!!!" ci-out/instrumented-output.txt; then adb logcat -d > ci-out/logcat.txt; exit 1; fi
+
+      - name: Record commit and emulator API level
+        if: always()
+        run: |
+          mkdir -p ci-out
+          printf '{"sha":"%s","api_level":"%s","run_id":"%s"}\n' "$(git rev-parse HEAD)" "$API_LEVEL" "$GITHUB_RUN_ID" > ci-out/emulator-run.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-test-reports-api${{ env.API_LEVEL }}-${{ github.sha }}
+          path: |
+            ci-out/
+          retention-days: 30
+          if-no-files-found: warn

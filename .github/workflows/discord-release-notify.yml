@@ -1,3 +1,6 @@
+# Modified by the gniewkob/android-sms-gateway fork (2026): jobs guarded to run only in
+# capcom6/android-sms-gateway (upstream publication/deployment; needs upstream secrets).
+# Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 name: Discord Release Notification
 
 on:
@@ -7,7 +10,7 @@ on:
 jobs:
   notify-discord:
     runs-on: ubuntu-latest
-    if: github.event.release.prerelease == false
+    if: github.repository == 'capcom6/android-sms-gateway' && github.event.release.prerelease == false
     steps:
       - name: Send Discord Notification
         uses: capcom6/discord-webhook@3a447f4ed76c79ed32fb073d705bda1cd45119e6
