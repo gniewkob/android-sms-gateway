@@ -55,5 +55,33 @@ Known limits of this increment:
 - A `?state=Processed` filter on the local API does not return rows stored as `Unknown` or
   `Dispatching`.
 - The confirmation window is a constant (30 minutes); making it a setting is a follow-up.
-- Rate-limit accounting and priority handling are addressed in the next increment
-  (emergency stop and limits).
+
+## Emergency stop
+
+Setting `messages.emergency_stop` (local `PATCH /settings`, or settings synced from the
+backend) halts every hand-off to the SMS transport:
+
+- Stored in the app's preferences, so it stays active after process death and reboot.
+- Checked by the send worker before every message and, as defence in depth, by the
+  dispatcher immediately before each `Dispatching` write. A held recipient is not written
+  at all and stays `Pending`.
+- Visible in `/health` as `messages:emergency_stop` (`warn`, value `1`) while active.
+- Releasing it (`false`) through the settings API kicks the send worker; held messages
+  resume without an app restart. Invalid values are rejected (they never release the stop).
+- It does not cancel, fail or expire anything by itself; TTLs keep running.
+
+## Sending limit
+
+- The configured limit (`limit_period`, `limit_value`) applies to **every** message
+  regardless of priority. Upstream exempted expedited messages (priority ≥ 100); the fork
+  does not. Priority still decides the order, and expedited messages still skip the random
+  send interval and work hours (work hours are a schedule, not a limit; owner decision
+  pending).
+- The limit counts **hand-offs per recipient** (one `Dispatching` record each), never less
+  than the upstream per-message count, so a message to many recipients cannot exceed it.
+- The dispatcher checks the limit before every recipient; if it is exhausted mid-message,
+  the remaining recipients stay `Pending` and the worker waits until the window has room.
+- A batch hand-off (MMS) needs room for all its recipients at once. A batch larger than
+  the whole limit can never be sent and fails without any hand-off.
+- The worker re-reads the settings at least once a minute while waiting, so a changed or
+  disabled limit, or an emergency stop, takes effect within about a minute.

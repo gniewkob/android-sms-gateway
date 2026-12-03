@@ -150,6 +150,9 @@ class MessagesServiceTest {
         override fun selectProcessedRecipientsBefore(cutoff: Long): List<me.capcom.smsgateway.data.entities.MessageRecipient> =
             emptyList()
 
+        override fun countDispatchesFrom(timestamp: Long): me.capcom.smsgateway.data.entities.MessagesStats =
+            me.capcom.smsgateway.data.entities.MessagesStats(0, 0L)
+
         override fun earliestUnconfirmedProcessedAt(): Long? = null
     }
 
