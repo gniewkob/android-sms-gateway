@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): receiver registration policy.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway
 
 import android.app.Application
@@ -22,7 +24,6 @@ import me.capcom.smsgateway.modules.ping.pingModule
 import me.capcom.smsgateway.modules.receiver.receiverModule
 import me.capcom.smsgateway.modules.settings.settingsModule
 import me.capcom.smsgateway.modules.webhooks.webhooksModule
-import me.capcom.smsgateway.receivers.EventsReceiver
 import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
@@ -70,8 +71,6 @@ class App: Application() {
         )
 
         instance = this
-
-        EventsReceiver.register(this)
 
         get<OrchestratorService>().start(this, true)
     }
