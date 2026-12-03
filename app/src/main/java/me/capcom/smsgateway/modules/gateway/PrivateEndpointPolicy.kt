@@ -13,7 +13,7 @@ import java.util.Locale
  */
 internal object PrivateEndpointPolicy {
     private val label = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-    private val apiPath = "/mobile/v1"
+    private val apiPath = "/api/mobile/v1"
 
     private fun canonicalHost(value: String): String? {
         val host = value.lowercase(Locale.ROOT)
