@@ -1,7 +1,10 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance registration transport.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway
 
 import android.content.Context
 import android.os.Build
+import me.capcom.smsgateway.BuildConfig
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.http.HttpStatusCode
 import me.capcom.smsgateway.domain.EntitySource
@@ -141,7 +144,7 @@ class GatewayService(
             val keyInfo = deviceService.ensureKey()
             val request = GatewayApi.DeviceRegisterRequest(
                 deviceName,
-                pushToken,
+                if (BuildConfig.APPLIANCE) null else pushToken,
                 simCards.toDTO(),
                 publicKey = keyInfo?.publicKeyBase64,
                 keyVersion = keyInfo?.keyVersion,
@@ -189,7 +192,7 @@ class GatewayService(
             accessToken,
             GatewayApi.DevicePatchRequest(
                 settings.id,
-                pushToken,
+                if (BuildConfig.APPLIANCE) "" else pushToken,
                 encryptionKey?.publicKeyBase64,
                 encryptionKey?.keyVersion,
                 simCards.toDTO(),
@@ -369,6 +372,7 @@ class GatewayService(
 
     //region Utility
     suspend fun getPublicIP(): String {
+        check(!BuildConfig.APPLIANCE) { "Public address lookup is disabled" }
         return GatewayApi(
             settings.serverUrl,
             settings.privateToken
