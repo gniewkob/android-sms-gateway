@@ -78,3 +78,28 @@ classes and availability of ListenableFuture, which WorkManager needs.
 These checks do not replace packaged APK and runtime validation. Review the
 resolved Okio versions and OSV report after each build; a PASS gate is not
 a claim that every remaining advisory is resolved.
+
+
+## Gateway credential storage
+
+Appliance now requires API 23 (upstream remains API 21). The gateway
+registration record (including device token and account password) and
+private registration token are stored separately with Android Keystore
+AES-256-GCM. The provider generates a fresh IV for each write; the envelope
+is versioned and authenticated against its host-scoped field. Writes use
+synchronous preferences commits. Key creation and updates are serialized.
+Missing keys or invalid records fail closed with a sanitized error; there
+is no software-key or plaintext fallback.
+
+This increment assumes a fresh appliance provisioning. Previous plaintext
+settings are not imported, deleted, or overwritten by this storage layer.
+Any previously provisioned installation requires a separately approved
+migration or credential rotation/reset procedure. No hardware-backed
+Keystore or direct-boot claim is made. The key does not require user
+authentication for unattended use after normal device startup/unlock.
+
+Other settings, message data, webhook secrets, logging and UI provisioning
+are separate scope. JVM tests use synthetic keys and records. An Android
+instrumentation fixture exercises the actual Keystore with a unique test
+alias and isolated preferences; execute only on an emulator. Debug APKs
+remain non-production artifacts.
