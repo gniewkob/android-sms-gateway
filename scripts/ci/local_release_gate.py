@@ -100,7 +100,10 @@ def gate(args):
         "emulator": "NOT_RUN",
         "physical_device": "NOT_RUN",
         "production": "NOT_EVALUATED",
-        "firebase_config": "placeholder; no runtime network evidence",
+        "build_profile": "appliance" if args.appliance else "upstream",
+        "firebase_config": ("absent; no runtime network evidence" if args.appliance
+                            else "placeholder; no runtime network evidence"),
+        "firebase_dependencies": "NOT_CHECKED",
     }
     tracks = record["tracks"]
     work_parent = None
@@ -132,11 +135,12 @@ def gate(args):
             raise ValueError("Target contains Firebase config; refusing to build.")
         if (work / "app/keystore.jks").exists():
             raise ValueError("Target contains signing material; refusing to build.")
-        if run(["bash", str(helpers / "placeholder-google-services.sh")],
+        if not args.appliance and run(["bash", str(helpers / "placeholder-google-services.sh")],
                work, env, output / "placeholder.log"):
             raise RuntimeError("Placeholder creation failed.")
         tracks["preflight"] = "PASS"
         gradle = ["bash", "./gradlew", "--no-daemon", "--stacktrace"]
+        gradle.append("-Pappliance=true" if args.appliance else "-Pappliance=false")
         if args.offline:
             gradle.append("--offline")
         test_rc = run(gradle + ["testDebugUnitTest"], work, env, output / "tests.log")
@@ -168,9 +172,12 @@ def gate(args):
         deps_rc = run(gradle + ["-q", ":app:dependencies", "--configuration",
                                 "debugRuntimeClasspath"], work, env, deps)
         record["command_exit_codes"]["dependency_resolution"] = deps_rc
-        if deps_rc or re.search(r"\bFAILED\b", deps.read_text(errors="replace")):
+        dependency_text = deps.read_text(errors="replace")
+        if deps_rc or re.search(r"\bFAILED\b", dependency_text):
             tracks["dependency_scan"] = "BLOCKED"
         else:
+            has_firebase = bool(re.search(r"\bcom\.google\.firebase:", dependency_text))
+            record["firebase_dependencies"] = "PRESENT" if has_firebase else "ABSENT"
             scan = output / "osv-report.json"
             rc = run([sys.executable, str(helpers / "osv_scan.py"),
                       str(deps), str(scan)], work, env, output / "osv.log")
@@ -210,6 +217,7 @@ def gate(args):
             and all(tracks[k] == "PASS" for k in
                     ("preflight", "unit_tests", "debug_apk", "cleanup"))
             and tracks["dependency_scan"] == "REPORT_ONLY"
+            and (not args.appliance or record["firebase_dependencies"] == "ABSENT")
             else "NOT_PASS"
         )
         (output / "evidence.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -227,6 +235,8 @@ def main():
                         default=Path.home() / ".gradle-smsgate-qa")
     parser.add_argument("--output-parent", type=Path,
                         default=Path.home() / "smsgate-qa-evidence")
+    parser.add_argument("--appliance", action="store_true",
+                        help="Build explicit appliance profile without Firebase config")
     parser.add_argument("--offline", action="store_true",
                         help="Gradle offline only; OSV scan still needs internet")
     args = parser.parse_args()

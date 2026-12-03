@@ -1,11 +1,20 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets).
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
     id 'kotlin-android'
     id 'com.google.devtools.ksp'
-    id 'com.google.gms.google-services'
+}
+
+// Keep upstream task names and default behavior; appliance is an explicit build profile.
+def profileValue = providers.gradleProperty('appliance').getOrElse('false')
+if (!(profileValue in ['true', 'false'])) {
+    throw new GradleException('appliance must be true or false')
+}
+def applianceBuild = profileValue == 'true'
+if (!applianceBuild) {
+    apply plugin: 'com.google.gms.google-services'
 }
 
 ksp {
@@ -21,6 +30,7 @@ android {
         targetSdk 33
         versionCode 1
         versionName "1.0.0"
+        buildConfigField "boolean", "APPLIANCE", applianceBuild.toString()
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -74,6 +84,12 @@ android {
     // Fork: exported Room schemas as androidTest assets for MigrationTestHelper.
     sourceSets {
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+        main.java.srcDir(applianceBuild ? "src/appliance/java" : "src/upstream/java")
+        if (!applianceBuild) {
+            ["debug", "debugInsecure", "insecure", "release"].each { name ->
+                getByName(name).manifest.srcFile("src/upstream/AndroidManifest.xml")
+            }
+        }
     }
 
     testOptions {
@@ -134,9 +150,10 @@ dependencies {
     implementation("androidx.room:room-ktx:$room_version")
     ksp("androidx.room:room-compiler:$room_version")
 
-    // Import the Firebase BoM
-    implementation platform('com.google.firebase:firebase-bom:31.1.1')
-    implementation 'com.google.firebase:firebase-messaging-ktx'
+    if (!applianceBuild) {
+        implementation platform('com.google.firebase:firebase-bom:31.1.1')
+        implementation 'com.google.firebase:firebase-messaging-ktx'
+    }
 
     implementation 'com.googlecode.libphonenumber:libphonenumber:9.0.22'
 

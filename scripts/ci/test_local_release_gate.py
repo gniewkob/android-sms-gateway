@@ -13,6 +13,11 @@ HERE = Path(__file__).resolve().parent
 
 FAKE_GRADLE = """#!/usr/bin/env bash
 set -eu
+if [[ "$*" == *-Pappliance=true* ]]; then
+  test ! -e app/google-services.json
+else
+  test -f app/google-services.json
+fi
 case "$*" in
   *testDebugUnitTest*)
     if [[ "${FAKE_CASE:-}" == no-results ]]; then exit 0; fi
@@ -32,6 +37,8 @@ case "$*" in
   *debugRuntimeClasspath*)
     if [[ "${FAKE_CASE:-}" == unresolved-dependency ]]; then
       printf 'example:fixture:1.0 FAILED\\n'
+    elif [[ "${FAKE_CASE:-}" == firebase-dependency ]]; then
+      printf 'com.google.firebase:firebase-messaging:1.0\\n'
     else
       printf 'example:fixture:1.0\\n'
     fi
@@ -83,14 +90,15 @@ class GateTest(unittest.TestCase):
             ["git", *args], cwd=self.repo, text=True, stderr=subprocess.PIPE
         ).strip()
 
-    def invoke(self, case="", sha=None):
+    def invoke(self, case="", sha=None, appliance=False):
         env = os.environ.copy()
         env["FAKE_CASE"] = case
         proc = subprocess.run(
             [sys.executable, str(self.gate_script), "--sha", sha or self.sha,
              "--java-home", str(self.jdk), "--sdk", str(self.sdk),
              "--gradle-home", str(self.root / "gradle"),
-             "--output-parent", str(self.root / "evidence")],
+             "--output-parent", str(self.root / "evidence")]
+            + (["--appliance"] if appliance else []),
             cwd=self.repo, env=env, text=True, capture_output=True
         )
         records = list((self.root / "evidence").glob("qa-*/evidence.json"))
@@ -114,6 +122,17 @@ class GateTest(unittest.TestCase):
         self.assertTrue((out / "app-debug.apk").is_file())
         self.assertFalse((self.repo / "app/google-services.json").exists())
         self.assertEqual(record["physical_device"], "NOT_RUN")
+
+    def test_appliance_without_firebase_config(self):
+        proc, record, _ = self.invoke(appliance=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(record["build_profile"], "appliance")
+        self.assertEqual(record["firebase_dependencies"], "ABSENT")
+
+    def test_appliance_with_firebase_dependency_cannot_pass(self):
+        proc, record, _ = self.invoke("firebase-dependency", appliance=True)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(record["firebase_dependencies"], "PRESENT")
 
     def test_no_test_results_cannot_pass(self):
         proc, record, _ = self.invoke("no-results")
