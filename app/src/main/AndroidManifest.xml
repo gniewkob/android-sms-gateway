@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup and receiver policy. -->
+<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup, receiver policy and separate push manifest. -->
 <!-- Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -69,15 +69,6 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name=".services.PushService"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
 
         <receiver
             android:name=".receivers.EventsReceiver"
