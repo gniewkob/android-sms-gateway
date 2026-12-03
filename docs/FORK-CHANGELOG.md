@@ -29,3 +29,6 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 - Compatibility: fork-only states are reported as `Processed` to the upstream server and,
   by default, on the local API; `?extendedStates=true` exposes `Unknown` locally.
 - Room schema unchanged (version 25); emulator schema test added.
+
+### Private endpoint policy foundation
+- Add a pure private endpoint validation policy and synthetic regression tests; runtime integration remains pending.
