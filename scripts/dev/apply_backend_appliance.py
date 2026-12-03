@@ -148,7 +148,28 @@ func TestApplianceListen(t *testing.T) {
     }
 }
 '''
-    for p in (helper, test):
+    push_test = root / "internal/sms-gateway/modules/push/appliance_policy_test.go"
+    planned[push_test] = '''package push
+
+import (
+    "context"
+    "testing"
+    "github.com/android-sms-gateway/server/internal/sms-gateway/modules/push/client"
+)
+
+func TestApplianceDisabledClient(t *testing.T) {
+    c, err := newClient(Config{Mode: ModeDisabled})
+    if err != nil { t.Fatal(err) }
+    if _, ok := c.(disabledClient); !ok { t.Fatal("unexpected push provider") }
+    ctx := context.Background()
+    if err := c.Open(ctx); err != nil { t.Fatal(err) }
+    if _, err := c.Send(ctx, []client.Message{{Token: "fixture"}}); err == nil {
+        t.Fatal("disabled push accepted send")
+    }
+    if err := c.Close(ctx); err != nil { t.Fatal(err) }
+}
+'''
+    for p in (helper, test, push_test):
         if p.exists():
             raise SystemExit("BLOCKED: overlay file already exists")
     for p, content in planned.items():
