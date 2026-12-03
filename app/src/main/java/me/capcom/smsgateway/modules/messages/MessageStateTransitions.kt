@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): transitions for the
+// Dispatching and Unknown states.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import me.capcom.smsgateway.domain.ProcessingState
@@ -12,6 +15,9 @@ import me.capcom.smsgateway.domain.ProcessingState
  *   (late send-failure). The webhook consumer receives the actual state.
  * - Cancelled -> Processed is INVALID: Processed is not an actual SMS outcome.
  * - Failed is the only terminal state in both scopes; no transitions out of it.
+ * - Fork (gniewkob/android-sms-gateway): Dispatching is committed before the hand-off to
+ *   the SMS transport; Unknown marks an ambiguous outcome. Neither ever returns to Pending,
+ *   so no ambiguous transmission is ever resent.
  * - MESSAGE and RECIPIENT scopes are identical: the gateway/server-side
  *   async-cancel marker is resolved by GatewayService before local processing,
  *   so it never enters the local domain. Both scopes share the same table.
@@ -25,11 +31,23 @@ object MessageStateTransitions {
 
     private val transitionTable: Map<ProcessingState, Set<ProcessingState>> = mapOf(
         ProcessingState.Pending to setOf(
+            ProcessingState.Dispatching,
             ProcessingState.Processed,
             ProcessingState.Sent,
             ProcessingState.Delivered,
             ProcessingState.Failed,
             ProcessingState.Cancelled
+        ),
+        // Fork: committed before the hand-off to the SMS transport. A callback may beat
+        // the Processed write (Dispatching -> Sent/Delivered/Failed); an interrupted
+        // dispatch is resolved to Unknown on recovery. Never back to Pending, never
+        // Cancelled (the hand-off may already have happened).
+        ProcessingState.Dispatching to setOf(
+            ProcessingState.Processed,
+            ProcessingState.Sent,
+            ProcessingState.Delivered,
+            ProcessingState.Failed,
+            ProcessingState.Unknown
         ),
         ProcessingState.Cancelled to setOf(
             ProcessingState.Sent,
@@ -39,13 +57,21 @@ object MessageStateTransitions {
         ProcessingState.Processed to setOf(
             ProcessingState.Sent,
             ProcessingState.Delivered,
-            ProcessingState.Failed
+            ProcessingState.Failed,
+            // Fork: no send confirmation within the confirmation window.
+            ProcessingState.Unknown
         ),
         ProcessingState.Sent to setOf(
             ProcessingState.Delivered,
             ProcessingState.Failed
         ),
         ProcessingState.Delivered to setOf(ProcessingState.Failed),
+        // Fork: Unknown is never resent; only a real (late) carrier outcome may leave it.
+        ProcessingState.Unknown to setOf(
+            ProcessingState.Sent,
+            ProcessingState.Delivered,
+            ProcessingState.Failed
+        ),
         ProcessingState.Failed to emptySet()
     )
 

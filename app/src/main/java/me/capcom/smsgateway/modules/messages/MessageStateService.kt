@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): no state-change event for the
+// internal Dispatching marker.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
 import me.capcom.smsgateway.data.dao.MessagesDao
@@ -76,7 +79,10 @@ open class MessageStateService(
         syncStoredStateUnlocked(id)
 
         val after = dao.get(id) ?: return@withLock false
-        emit(row = after, phoneNumbers = setOf(phoneNumber), target = target, error = error)
+        // Fork: Dispatching is an internal durability marker, not an outcome - no event.
+        if (target != ProcessingState.Dispatching) {
+            emit(row = after, phoneNumbers = setOf(phoneNumber), target = target, error = error)
+        }
         true
     }
 
@@ -134,12 +140,15 @@ open class MessageStateService(
         dao.updateRecipientsAndMessageState(id, target, error, target)
 
         val after = dao.get(id) ?: return@withLock row
-        emit(
-            row = after,
-            phoneNumbers = after.recipients.map { it.phoneNumber }.toSet(),
-            target = target,
-            error = error
-        )
+        // Fork: Dispatching is an internal durability marker, not an outcome - no event.
+        if (target != ProcessingState.Dispatching) {
+            emit(
+                row = after,
+                phoneNumbers = after.recipients.map { it.phoneNumber }.toSet(),
+                target = target,
+                error = error
+            )
+        }
         after
     }
 

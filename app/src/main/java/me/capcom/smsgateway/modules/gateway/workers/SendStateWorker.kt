@@ -1,3 +1,6 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): fork-only states mapped to the
+// server vocabulary.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway.workers
 
 import android.content.Context
@@ -12,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.capcom.smsgateway.domain.ProcessingStateCompat
 import me.capcom.smsgateway.modules.gateway.GatewayApi
 import me.capcom.smsgateway.modules.gateway.GatewayService
 import me.capcom.smsgateway.modules.messages.MessagesService
@@ -31,17 +35,22 @@ class SendStateWorker(appContext: Context, params: WorkerParameters) :
 
             withContext(Dispatchers.IO) {
                 gatewayService.sendState(
+                    // Fork: Dispatching/Unknown are reported as Processed - the server's
+                    // fixed vocabulary (see ProcessingStateCompat).
                     GatewayApi.MessagePatchRequest(
                         message.message.id,
-                        message.message.state,
+                        ProcessingStateCompat.forServer(message.message.state),
                         message.recipients.map {
                             GatewayApi.RecipientState(
                                 it.phoneNumber,
-                                it.state,
+                                ProcessingStateCompat.forServer(it.state),
                                 it.error
                             )
                         },
-                        message.states.associate { it.state to Date(it.updatedAt) },
+                        ProcessingStateCompat.mapHistory(
+                            message.states.associate { it.state to Date(it.updatedAt) },
+                            ProcessingStateCompat::forServer,
+                        ),
                     )
                 )
             }

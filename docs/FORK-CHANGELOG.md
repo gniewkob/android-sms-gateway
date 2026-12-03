@@ -1,0 +1,20 @@
+# Fork changelog (gniewkob/android-sms-gateway)
+
+Changes made by this fork on top of upstream `capcom6/android-sms-gateway`. Upstream's own
+`CHANGELOG.md` is left untouched to keep upstream merges conflict-free. Every modified
+upstream file also carries an in-file Apache 2.0 §4(b) notice.
+
+## Unreleased
+
+### Delivery reliability (Phase 2B, increment 1)
+- Durable dispatch tracking: a `Dispatching` state is committed before every hand-off to the
+  Android SMS transport (SMS text, multipart, data SMS and MMS).
+- New `Unknown` state for ambiguous outcomes (interrupted dispatch, or no send confirmation
+  within 30 minutes). Never resent automatically; late callbacks may still resolve it.
+- Recovery runs at the start of every send-worker pass and never resets a recipient to
+  `Pending`.
+- An exception after some recipients were dispatched only fails the recipients that were
+  never dispatched.
+- Compatibility: fork-only states are reported as `Processed` to the upstream server and,
+  by default, on the local API; `?extendedStates=true` exposes `Unknown` locally.
+- Room schema unchanged (version 25); emulator schema test added.
