@@ -61,3 +61,20 @@ physical device. The existing OSV advisories remain open.
 Record the exact target SHA, build profile, approved host and APK checksum
 in local evidence. No live SMS, production credentials or network requests
 are required for the JVM fixtures.
+
+
+## Local server dependency isolation
+
+The appliance profile does not compile the upstream-only local HTTP server,
+routes or JWT implementation. It retains shared domain models and mapping,
+and an inert service facade for the common lifecycle interface. The upstream
+profile retains its original server implementation and dependency declarations.
+The appliance selects Okio 3.4.0 as a bounded compatibility candidate.
+
+The local release gate now requires local server dependencies to be absent
+from the appliance runtime graph (Ktor server, Netty, Auth0 JWT/JWKS,
+Jackson core group and full Guava). The JVM profile test checks representative
+classes and availability of ListenableFuture, which WorkManager needs.
+These checks do not replace packaged APK and runtime validation. Review the
+resolved Okio versions and OSV report after each build; a PASS gate is not
+a claim that every remaining advisory is resolved.
