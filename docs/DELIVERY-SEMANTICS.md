@@ -67,7 +67,7 @@ backend) halts every hand-off to the SMS transport:
   at all and stays `Pending`.
 - Visible in `/health` as `messages:emergency_stop` (`warn`, value `1`) while active.
 - Releasing it (`false`) through the settings API kicks the send worker; held messages
-  resume without an app restart. Invalid values are rejected (they never release the stop).
+  request an immediate worker pass without an app restart; actual execution is subject to Android scheduling and sending controls. Invalid values are rejected (they never release the stop).
 - It does not cancel, fail or expire anything by itself; TTLs keep running.
 
 ## Sending limit
