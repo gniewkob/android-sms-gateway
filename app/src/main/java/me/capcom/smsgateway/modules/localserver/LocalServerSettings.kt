@@ -12,7 +12,7 @@ class LocalServerSettings(
 ) {
     var enabled: Boolean
         get() = !BuildConfig.APPLIANCE && (storage.get<Boolean>(ENABLED) ?: false)
-        set(value) = storage.set(ENABLED, value && !BuildConfig.APPLIANCE)
+        set(value) { if (!BuildConfig.APPLIANCE) storage.set(ENABLED, value) }
 
     var deviceId: String?
         get() = storage.get<String?>(DEVICE_ID)
