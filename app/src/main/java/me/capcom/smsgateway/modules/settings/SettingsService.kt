@@ -11,7 +11,7 @@ import me.capcom.smsgateway.modules.gateway.GatewaySettings
 import me.capcom.smsgateway.modules.incoming.IncomingMessagesSettings
 import me.capcom.smsgateway.modules.logs.LogsSettings
 import me.capcom.smsgateway.modules.messages.MessagesSettings
-import me.capcom.smsgateway.modules.messages.workers.SendMessagesWorker
+import me.capcom.smsgateway.modules.messages.MessagesService
 import me.capcom.smsgateway.modules.notifications.NotificationsService
 import me.capcom.smsgateway.modules.ping.PingSettings
 import me.capcom.smsgateway.modules.receiver.ReceiverSettings
@@ -24,6 +24,7 @@ class SettingsService(
     gatewaySettings: GatewaySettings,
     incomingMessagesSettings: IncomingMessagesSettings,
     messagesSettings: MessagesSettings,
+    private val messagesService: MessagesService,
     pingSettings: PingSettings,
     logsSettings: LogsSettings,
     webhooksSettings: WebhooksSettings,
@@ -62,9 +63,9 @@ class SettingsService(
         }
 
         // Fork: a released emergency stop or a changed sending limit takes effect without an
-        // app restart. KEEP policy: a running send worker is left alone.
+        // app restart. The messages service coordinates immediate and delayed work.
         if (data.containsKey("messages")) {
-            SendMessagesWorker.start(context, false, SendMessagesWorker.IMMEDIATE)
+            messagesService.requestSettingsWake()
         }
 
         if (changed.none { it == true }) {
