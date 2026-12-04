@@ -65,6 +65,7 @@ def port_free(port):
     # Conservative preflight; not a reservation or proof of ownership.
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", port))
             return True
         except OSError:
@@ -82,11 +83,12 @@ def stop_child(child, grace=5):
 
 
 def supervise(command, directory, env, port, duration, stop, record,
-              *, startup=20, interval=2, failures=3, restart_limit=3, backoff=2):
+              *, startup=20, interval=2, failures=3, restart_limit=3, backoff=2,
+              held_lock=None):
     """Own only our Popen child. Return 0 on bounded healthy completion or clean stop,
     nonzero on exhausted budget, occupied port or process that never became ready."""
     deadline = time.monotonic() + duration
-    with exclusive(directory) as lock:
+    with (exclusive(directory) if held_lock is None else contextlib.nullcontext(held_lock)) as lock:
         for attempt in range(restart_limit + 1):
             if stop.is_set():
                 record("STOPPED")
@@ -103,14 +105,18 @@ def supervise(command, directory, env, port, duration, stop, record,
                 record("CHILD_STARTED")
                 ready_by = min(deadline, time.monotonic() + startup)
                 misses = 0
+                last_ok = False
                 while not stop.is_set() and time.monotonic() < deadline:
                     if child.poll() is not None:
+                        last_ok = False
                         record("CHILD_EXITED")
                         break
                     ok = health(port, "/health/live") and health(port, "/health/ready")
                     if child.poll() is not None:
+                        last_ok = False
                         record("CHILD_EXITED")
                         break
+                    last_ok = ok
                     if ok:
                         if not healthy:
                             record("READY")
@@ -133,8 +139,8 @@ def supervise(command, directory, env, port, duration, stop, record,
                 record("STOPPED")
                 return 0
             if time.monotonic() >= deadline:
-                record("WINDOW_COMPLETE" if healthy and misses == 0 else "WINDOW_FAILED")
-                return 0 if healthy and misses == 0 else 1
+                record("WINDOW_COMPLETE" if healthy and last_ok else "WINDOW_FAILED")
+                return 0 if healthy and last_ok else 1
             if attempt == restart_limit:
                 record("RESTART_BUDGET_EXHAUSTED")
                 return 1
@@ -169,25 +175,26 @@ def main():
         raise ValueError("Unexpected listener or mode")
     if not Path(CA).is_file():
         raise ValueError("System CA unavailable")
-    for suffix in ("", ".1", ".2", ".3"):
-        path = directory / ("supervisor.log" + suffix)
-        if path.exists() or path.is_symlink():
-            owned_file(path, private=True)
-    logger = logging.Logger("supervisor")
-    handler = RotatingFileHandler(directory / "supervisor.log", maxBytes=65536, backupCount=3)
-    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
-    logger.addHandler(handler)
-    stop = threading.Event()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stop.set())
-    env = {"HOME": str(Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin",
-           "TZ": "UTC", "SSL_CERT_FILE": CA, "SSL_CERT_DIR": "/etc/ssl/certs",
-           "CONFIG_PATH": str(config)}
-    try:
-        return supervise([str(binary), "start"], directory, env, args.port,
-                         args.duration, stop, logger.info)
-    finally:
-        handler.close()
+    with exclusive(directory) as lock:
+        for suffix in ("", ".1", ".2", ".3"):
+            path = directory / ("supervisor.log" + suffix)
+            if path.exists() or path.is_symlink():
+                owned_file(path, private=True)
+        logger = logging.Logger("supervisor")
+        handler = RotatingFileHandler(directory / "supervisor.log", maxBytes=65536, backupCount=3)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        logger.addHandler(handler)
+        stop = threading.Event()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: stop.set())
+        env = {"HOME": str(Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin",
+               "TZ": "UTC", "SSL_CERT_FILE": CA, "SSL_CERT_DIR": "/etc/ssl/certs",
+               "CONFIG_PATH": str(config)}
+        try:
+            return supervise([str(binary), "start"], directory, env, args.port,
+                             args.duration, stop, logger.info, held_lock=lock)
+        finally:
+            handler.close()
 
 
 if __name__ == "__main__":
