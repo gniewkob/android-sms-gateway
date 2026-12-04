@@ -1,6 +1,6 @@
 # Project status and evidence register
 
-Snapshot: 2026-12-04. Reviewed master: `0503903a1fd3244f53766569a405df268b5d948b`.
+Snapshot: 2026-12-04. Reviewed master: `408a62f2d2bf889c603358239888df7907f07517`.
 This is a work-package view of the [original roadmap](IMPLEMENTATION-ROADMAP.md)
 and [baseline requirements](REQUIREMENTS-MATRIX.md), not a replacement for them.
 
@@ -43,7 +43,7 @@ These counts are not effort-weighted or a production-readiness percentage.
 | 13 | MyDevil build and DEV smoke | DONE | Pinned appliance backend, local/TLS probe, isolated schema migration and bounded DEV smoke reported PASS; not sustained deployment. |
 | 14 | Supervisor/recovery (R3-4) | PARTIAL | PR #21/#22 synthetic macOS/FreeBSD tests; actual sustained backend runtime unverified. |
 | 15 | REST/SSE integration | PARTIAL | PR #23/#24/#25 synthetic fixtures PASS; end-to-end contract and reconnect not established. |
-| 16 | Health/monitoring (R3-1/2) | PARTIAL | Basic health and operator UI; minimal monitoring reference fixture 10/10 PASS (isolated Python, verified file blob); runtime signal integration and operational acceptance pending. See [monitoring acceptance](MONITORING-ACCEPTANCE.md). |
+| 16 | Health/monitoring (R3-1/2) | PARTIAL | Basic health and operator UI; minimal monitoring reference fixture 10/10 PASS (isolated Python, verified file blob); pinned backend source mapping completed; runtime signal integration and operational acceptance pending. See [gap analysis](BACKEND-MONITORING-GAP.md). See [monitoring acceptance](MONITORING-ACCEPTANCE.md). |
 | 17 | Transport selection/authorization | PENDING | Intended-use and contractual/compliance assessment; no route approved. |
 | 18 | Approved transport integration | TODO | Depends on 17 and shared controls; deferred. |
 | 19 | Network and stability acceptance (R4-1–3) | TODO | No full capture, soak or field acceptance. |
@@ -75,13 +75,17 @@ normalization and encryption review) are not implicitly closed by this aggregati
 - PR #33: exact candidate `d7f06566692fac551512428966456827a6e8ae69`
   owner reported access/export fixture PASS; individual test output not supplied. Merged tree
   verified equivalent at reviewed master.
-- Monitoring fixture: 10/10 PASS in isolated Python; verified repository file blob
-  `aecbf0f06e8abb35b2dbb8717f3fa61c0263c1ac`. No application build or runtime changes.
+- PR #34: exact candidate `b83a33e061e6e9d336e240f8408767453892a26f`
+  owner reported monitoring fixture PASS; individual local test output not supplied.
+  Merged tree verified equivalent at reviewed master. No runtime changes.
+- Monitoring gap analysis: pinned Go source and fork supervisor/overlay reviewed;
+  documentation-only scope. No new runtime tests or deployment.
 - CI, full runtime integration, signed release, field/production acceptance remain open.
 
 ## Current action
 
-Continue transport-neutral acceptance preparation only. Complete the minimum monitoring contract and reconcile it with existing backend
-health/queue signals before implementing an approved integration. Do not equate
+Continue transport-neutral acceptance preparation only. Monitoring contract and pinned backend source mapping are complete.
+Resolve transport selection and authorization before implementing shared operational
+controls; any isolated backend runtime acceptance requires a separately approved scope. Do not equate
 documentation, test fixtures or source review with operational enforcement.
 Update this register on each accepted work package with exact source and evidence.
