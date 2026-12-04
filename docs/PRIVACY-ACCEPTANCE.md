@@ -34,3 +34,13 @@ production ledger or a retention implementation.
 
 The next safe milestone is synthetic acceptance coverage against these criteria,
 not activation of any SMS transport.
+
+## P1/P2 reference fixture
+
+`python3 scripts/dev/test_privacy_event_contract.py` exercises a minimal allowlisted
+operational record (`event`, `reason`) with twelve synthetic tests. It deliberately
+omits arbitrary text, identifiers, provider payloads, and exception objects. Invalid
+or inconsistent values become a fixed malformed-input record; unknown extra fields
+are discarded. This is an independent acceptance example, not a change to Android or
+backend logging. Runtime call-site coverage, existing log remediation, access control
+and retention remain unverified. Local fixture execution pending.
