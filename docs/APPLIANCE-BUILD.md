@@ -103,3 +103,30 @@ are separate scope. JVM tests use synthetic keys and records. An Android
 instrumentation fixture exercises the actual Keystore with a unique test
 alias and isolated preferences; execute only on an emulator. Debug APKs
 remain non-production artifacts.
+
+
+## Local operator setup screen
+
+Appliance builds use a dedicated home screen; upstream tabs remain unchanged.
+This screen is intentionally a local setup and inspection increment, not a
+service activation flow. It shows the configured endpoint, Android internet
+signal, pull-worker scheduling, stored credential state and counts of Cloud
+messages in Pending, Dispatching and Unknown. Counts are message-level, not
+recipient or SMS segment counts. Worker and network signals are not evidence
+of an authenticated backend connection.
+
+A masked token field uses the protected gateway storage. Editing requires
+STOP set, gateway disabled, observed inactive pull worker and readable
+unregistered credentials. It does not register a device or start work.
+The screen does not expose stored tokens, account passwords or message
+content; the activity uses FLAG_SECURE in appliance builds. A failed
+credential read is shown as recovery required. No automated key reset.
+
+The STOP control only asserts the existing emergency-stop setting; there
+is no release or start action in this increment. Appliance writes to this
+setting use checked synchronous preferences commits. This does not recall
+prior hand-offs, demonstrate persistence across actual power failure, or
+make the UI a backend-wide authorization control. Other entry points,
+remote setting changes, activation, real SSE connection indicators, and
+recovery remain separate work. Test with an isolated emulator, invalid
+endpoint and synthetic values only. No actual credentials or messages.
