@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies, credential storage, ancillary service profile and JVM contract fixtures.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies, credential storage, ancillary service profile, JVM contract fixtures and aligned Ktor dependencies.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -108,10 +108,10 @@ android {
 }
 
 dependencies {
-    def ktor_version = "2.2.4"
+    def ktor_version = "2.3.13"
     def okhttp_version = "4.10.0"
     def room_version = "2.4.3"
-    def coroutines_version = "1.6.1"
+    def coroutines_version = "1.7.1"
     def work_version = "2.7.1"
     def koin_version = "3.4.0"
     def lifecycle_version = "2.6.2"
