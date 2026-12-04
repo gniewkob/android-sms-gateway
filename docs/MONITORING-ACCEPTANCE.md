@@ -19,6 +19,8 @@ This is file-level evidence, not an exact-final-commit application build or inte
 Real health signal acquisition, queue and budget integration, stale-data handling,
 authenticated endpoint behavior and operational acceptance remain pending.
 
-Next: define how the existing backend health and queue status map to this contract,
-without activating a transport. Do not equate transport-neutral fixtures with working
+PR #34: owner-reported exact-SHA fixture QA PASS on
+`b83a33e061e6e9d336e240f8408767453892a26f`; individual local test output not supplied.
+The [backend gap analysis](BACKEND-MONITORING-GAP.md) now maps existing signals.
+Actual integration and runtime acceptance are deferred. Do not equate transport-neutral fixtures with working
 production controls.
