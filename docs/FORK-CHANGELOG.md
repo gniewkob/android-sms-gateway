@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Supervisor resilience fixtures
+- Recheck STOP and deadline after artifact validation; extract locked lifecycle-log context. Add synthetic readiness-loss, prelaunch STOP/deadline, log rotation/symlink and inherited-lock tests. Actual orphan recovery remains a separate runtime gate.
+
 ### Bounded backend supervision
 - Add a Python standard-library DEV supervisor with artifact digest checks, loopback readiness/liveness, cooperative locking, bounded restart budget and sanitized rotating lifecycle logs. Add synthetic process fixtures. No host configuration, deployment or permanent supervision changes.
 
