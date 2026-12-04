@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies, credential storage and ancillary service profile.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies, credential storage, ancillary service profile and JVM contract fixtures.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -173,6 +173,8 @@ dependencies {
     implementation "io.insert-koin:koin-android:$koin_version"
 
     testImplementation("junit:junit:4.13.2")
+    // JVM-only loopback fixture; align with the existing OkHttp version.
+    testImplementation("com.squareup.okhttp3:mockwebserver:$okhttp_version")
     testImplementation("androidx.arch.core:core-testing:2.1.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutines_version")
     androidTestImplementation("androidx.test.ext:junit:1.1.3")
