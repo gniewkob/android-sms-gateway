@@ -1,5 +1,7 @@
 # Implementation Roadmap — SMS Gateway Appliance
 
+> **Current status:** this document retains the original baseline and planning scope. See [Project status and evidence register](PROJECT-STATUS.md) for updated work packages, evidence and transport decision gates.
+
 Baseline: `d009031b0ef7cd34e7e058c1957c2019ea4db85c`. Finding IDs refer to
 `docs/SECURITY-REVIEW.md`; requirement IDs to `docs/REQUIREMENTS-MATRIX.md`.
 
