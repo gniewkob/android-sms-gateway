@@ -1,6 +1,6 @@
 # Project status and evidence register
 
-Snapshot: 2026-12-04. Reviewed master: `75c8c360f785bbb0718c39d921acd3d536b85e60`.
+Snapshot: 2026-12-04. Reviewed master: `0503903a1fd3244f53766569a405df268b5d948b`.
 This is a work-package view of the [original roadmap](IMPLEMENTATION-ROADMAP.md)
 and [baseline requirements](REQUIREMENTS-MATRIX.md), not a replacement for them.
 
@@ -39,11 +39,11 @@ These counts are not effort-weighted or a production-readiness percentage.
 | 09 | Keystore token storage (R2-5) | DONE | PR #18 and #25 emulator fixture; token-storage scope only, not all upstream secrets. |
 | 10 | Segment budget policy and fixture | DONE | PR #28/#29: model gates PASS and independent SQLite fixture PASS; not operational enforcement. |
 | 11 | Durable operational budget control | TODO | No approved runtime ledger or integration. |
-| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract merged in PR #30; P1/P2 reference fixture PASS (PR #31); P3/P4 reference fixture PASS (PR #32); P5 reference fixture prepared, local execution pending; P6 and operational enforcement pending. |
+| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract merged in PR #30; P1/P2 reference fixture PASS (PR #31); P3/P4 reference fixture PASS (PR #32); P5 reference fixture PASS (PR #33); P6 and operational enforcement pending. |
 | 13 | MyDevil build and DEV smoke | DONE | Pinned appliance backend, local/TLS probe, isolated schema migration and bounded DEV smoke reported PASS; not sustained deployment. |
 | 14 | Supervisor/recovery (R3-4) | PARTIAL | PR #21/#22 synthetic macOS/FreeBSD tests; actual sustained backend runtime unverified. |
 | 15 | REST/SSE integration | PARTIAL | PR #23/#24/#25 synthetic fixtures PASS; end-to-end contract and reconnect not established. |
-| 16 | Health/monitoring (R3-1/2) | PARTIAL | Basic health and operator UI; complete minimum operational acceptance and scope reconciliation pending. |
+| 16 | Health/monitoring (R3-1/2) | PARTIAL | Basic health and operator UI; minimal monitoring reference fixture 10/10 PASS (isolated Python, verified file blob); runtime signal integration and operational acceptance pending. See [monitoring acceptance](MONITORING-ACCEPTANCE.md). |
 | 17 | Transport selection/authorization | PENDING | Intended-use and contractual/compliance assessment; no route approved. |
 | 18 | Approved transport integration | TODO | Depends on 17 and shared controls; deferred. |
 | 19 | Network and stability acceptance (R4-1–3) | TODO | No full capture, soak or field acceptance. |
@@ -72,12 +72,16 @@ normalization and encryption review) are not implicitly closed by this aggregati
 - PR #32: exact candidate `4126b326b8f4f3b87a36f62b638a8d1e60de60b2`
   owner reported retention fixture PASS; individual test output not supplied. Merged tree
   verified equivalent at reviewed master.
-- P5 fixture execution pending; no application build or runtime changes in this increment.
+- PR #33: exact candidate `d7f06566692fac551512428966456827a6e8ae69`
+  owner reported access/export fixture PASS; individual test output not supplied. Merged tree
+  verified equivalent at reviewed master.
+- Monitoring fixture: 10/10 PASS in isolated Python; verified repository file blob
+  `aecbf0f06e8abb35b2dbb8717f3fa61c0263c1ac`. No application build or runtime changes.
 - CI, full runtime integration, signed release, field/production acceptance remain open.
 
 ## Current action
 
-Continue transport-neutral acceptance preparation only. Define the privacy and
-retention requirements before implementing an approved integration. Do not equate
+Continue transport-neutral acceptance preparation only. Complete the minimum monitoring contract and reconcile it with existing backend
+health/queue signals before implementing an approved integration. Do not equate
 documentation, test fixtures or source review with operational enforcement.
 Update this register on each accepted work package with exact source and evidence.
