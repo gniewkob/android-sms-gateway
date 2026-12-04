@@ -55,4 +55,13 @@ windows. Reservations outside the windows and backups require manual review;
 no deletion is granted or performed. All durations are fictional fixture values,
 not approved retention periods. Runtime policy, trusted clock, complete protection
 metadata, atomic revalidation and actual retention enforcement remain open.
-Local fixture execution pending.
+Owner-reported exact-SHA fixture QA PASS on PR #32; individual test output not supplied.
+
+## P5 reference fixture
+
+`python3 scripts/dev/test_access_export_fixture.py` provides twelve synthetic tests
+of separate read/export permissions, scope checks before data access, rejection of
+unexpected cross-scope or unscoped records, aggregate-only output, and fixed denial
+on errors. It reuses the P1/P2 allowlist. The principal is supplied by a trusted
+fixture boundary; authentication, principal binding, actual access control, small-cell
+inference risks and runtime exports are not validated. Local execution pending.

@@ -1,6 +1,6 @@
 # Project status and evidence register
 
-Snapshot: 2026-12-04. Reviewed master: `34d1ee275720bb3a1a6cedb6ae166650c9cbb65a`.
+Snapshot: 2026-12-04. Reviewed master: `75c8c360f785bbb0718c39d921acd3d536b85e60`.
 This is a work-package view of the [original roadmap](IMPLEMENTATION-ROADMAP.md)
 and [baseline requirements](REQUIREMENTS-MATRIX.md), not a replacement for them.
 
@@ -39,7 +39,7 @@ These counts are not effort-weighted or a production-readiness percentage.
 | 09 | Keystore token storage (R2-5) | DONE | PR #18 and #25 emulator fixture; token-storage scope only, not all upstream secrets. |
 | 10 | Segment budget policy and fixture | DONE | PR #28/#29: model gates PASS and independent SQLite fixture PASS; not operational enforcement. |
 | 11 | Durable operational budget control | TODO | No approved runtime ledger or integration. |
-| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract merged in PR #30; P1/P2 reference fixture PASS (PR #31); P3/P4 reference fixture prepared, local execution pending; P5/P6 and operational enforcement pending. |
+| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract merged in PR #30; P1/P2 reference fixture PASS (PR #31); P3/P4 reference fixture PASS (PR #32); P5 reference fixture prepared, local execution pending; P6 and operational enforcement pending. |
 | 13 | MyDevil build and DEV smoke | DONE | Pinned appliance backend, local/TLS probe, isolated schema migration and bounded DEV smoke reported PASS; not sustained deployment. |
 | 14 | Supervisor/recovery (R3-4) | PARTIAL | PR #21/#22 synthetic macOS/FreeBSD tests; actual sustained backend runtime unverified. |
 | 15 | REST/SSE integration | PARTIAL | PR #23/#24/#25 synthetic fixtures PASS; end-to-end contract and reconnect not established. |
@@ -69,7 +69,10 @@ normalization and encryption review) are not implicitly closed by this aggregati
 - PR #31: exact candidate `b7d000dd4ef50bb8854382e5a42a2efbc82fb1ff`
   owner reported privacy fixture PASS; individual test output not supplied. Merged tree
   verified equivalent at reviewed master.
-- P3/P4 fixture execution pending; no application build or runtime changes in this increment.
+- PR #32: exact candidate `4126b326b8f4f3b87a36f62b638a8d1e60de60b2`
+  owner reported retention fixture PASS; individual test output not supplied. Merged tree
+  verified equivalent at reviewed master.
+- P5 fixture execution pending; no application build or runtime changes in this increment.
 - CI, full runtime integration, signed release, field/production acceptance remain open.
 
 ## Current action
