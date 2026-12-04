@@ -4,12 +4,16 @@
 
 The test-only loopback fixture uses the existing OkHttp and OkHttp SSE
 dependencies, the application Gson configuration, and GatewayApi DTOs.
+The server fixture uses Apache-2.0 licensed MockWebServer, pinned to the
+existing OkHttp version (4.10.0) in testImplementation only. The previous
+JDK HttpServer fixture failed on the Android Kotlin unit-test classpath.
+The test dependency does not belong in debugRuntimeClasspath.
 It has no registration, send, inbox upload, state mutation or event-routing
 implementation. It accepts only the two GET paths used by the fixtures.
 The test client disables proxies, redirects and automatic connection retries;
 an interceptor restricts requests to the fixture's IPv4 loopback address,
 ephemeral port, and two paths. The actual appliance transport policy is not
-relaxed. No runtime source, manifest, dependency or database changes.
+relaxed. No runtime source, manifest, runtime dependency or database changes.
 
 ## Source basis
 
