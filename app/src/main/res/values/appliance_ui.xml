@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appliance_title">Gateway appliance</string>
+    <string name="appliance_network_available">Internet: available (system signal)</string>
+    <string name="appliance_network_unavailable">Internet: unavailable (system signal)</string>
+    <string name="appliance_network_unknown">Internet: unknown</string>
+    <string name="appliance_worker_scheduled">Pull worker: scheduled or running</string>
+    <string name="appliance_worker_idle">Pull worker: inactive</string>
+    <string name="appliance_worker_unknown">Pull worker: unknown</string>
+    <string name="appliance_backend_unverified">Backend session: not verified</string>
+    <string name="appliance_credentials_missing">Credentials: not configured</string>
+    <string name="appliance_credentials_stored">Credentials: stored; not registered</string>
+    <string name="appliance_credentials_registered">Credentials: registration record stored; connectivity not verified</string>
+    <string name="appliance_credentials_unavailable">Credentials unavailable. Recovery required; no automatic reset.</string>
+    <string name="appliance_queue_counts">Cloud messages — Pending: %1$d · Dispatching: %2$d · Unknown: %3$d</string>
+    <string name="appliance_queue_unknown">Cloud message counts: unavailable</string>
+    <string name="appliance_stop_set">Emergency STOP: set (does not recall prior hand-offs)</string>
+    <string name="appliance_stop_not_set">Emergency STOP: not set; sending is not authorized by this screen</string>
+    <string name="appliance_stop_unknown">Emergency STOP: unknown</string>
+    <string name="appliance_stop">Set emergency STOP</string>
+    <string name="appliance_stop_failed">STOP write failed. Do not rely on this control.</string>
+    <string name="appliance_token_hint">Private registration token</string>
+    <string name="appliance_save">Store token locally</string>
+    <string name="appliance_setup_only">Local setup only. Activation and STOP release are not available here.</string>
+    <string name="appliance_token_invalid">Enter a valid token (32–512 printable ASCII characters without spaces).</string>
+    <string name="appliance_token_saved">Token stored; no connection or registration attempted.</string>
+    <string name="appliance_token_failed">Token not confirmed. Check STOP, inactive worker and credential storage.</string>
+</resources>
