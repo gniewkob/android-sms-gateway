@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable webhook queue execution in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.webhooks.workers
 
 import android.content.Context
@@ -80,6 +82,7 @@ class WebhookQueueProcessorWorker(
             initialDelayMs: Long = 0,
             policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
+            if (BuildConfig.APPLIANCE) return
             val workRequest = OneTimeWorkRequestBuilder<WebhookQueueProcessorWorker>()
                 .setBackoffCriteria(
                     BackoffPolicy.LINEAR,
@@ -116,6 +119,7 @@ class WebhookQueueProcessorWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (BuildConfig.APPLIANCE) return@withContext Result.failure()
         try {
             logsSvc.insert(
                 priority = LogEntry.Priority.DEBUG,
