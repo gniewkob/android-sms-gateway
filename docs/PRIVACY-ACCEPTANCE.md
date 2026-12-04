@@ -64,4 +64,4 @@ of separate read/export permissions, scope checks before data access, rejection 
 unexpected cross-scope or unscoped records, aggregate-only output, and fixed denial
 on errors. It reuses the P1/P2 allowlist. The principal is supplied by a trusted
 fixture boundary; authentication, principal binding, actual access control, small-cell
-inference risks and runtime exports are not validated. Local execution pending.
+inference risks and runtime exports are not validated. Owner-reported exact-SHA fixture QA PASS on PR #33; individual test output not supplied.
