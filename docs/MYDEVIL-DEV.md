@@ -178,3 +178,97 @@ TLS mode, confirmed by its pinned v1.10.1 DSN implementation.
 
 No credentials, live service activation, database modifications or actual
 SMS are included in this build. Targeted fixture tests are not the full suite.
+
+
+## H. Bounded DEV supervision (candidate; no deployment)
+
+`scripts/dev/backend_supervisor.py` provides a foreground supervisor using
+Python 3.11+ standard libraries. It starts only the approved binary in a
+dedicated private directory, verifies the supplied binary and configuration
+SHA-256 before every launch, rejects an unexpected .env, requires JSON
+configuration with the expected private mode and loopback listener, and
+uses a minimal child environment with the host's trusted CA bundle.
+
+The supervisor checks both /health/live and /health/ready on loopback.
+Startup grace is 20 seconds, polling interval 2 seconds, and three
+consecutive failed checks after readiness trigger a restart. There are at
+most three restarts per invocation with exponential backoff; the requested
+run window is capped at 300 seconds (plus bounded probe/termination time).
+SIGINT/SIGTERM request shutdown and suppress restart. Termination addresses
+only the direct subprocess owned by this invocation, not arbitrary PIDs
+or other applications. A private advisory lock is inherited by the child;
+an occupied port blocks launch. These are cooperative single-instance
+controls, not proof of process identity or hard-crash orphan recovery.
+Do not start this candidate alongside a manually launched backend.
+
+Only sanitized supervisor lifecycle events are logged, in a rotating
+64 KiB file with three backups (up to approximately 256 KiB total).
+Raw backend stdout/stderr are discarded deliberately: this avoids copying
+unreviewed application output into persistent logs, but limits diagnostic
+detail. No database or application logs are altered. No maintenance worker,
+migration, daemonization, cron changes or remote deployment are included.
+
+Run the local synthetic fixture suite:
+
+```sh
+python3 scripts/dev/test_backend_supervisor.py
+```
+
+This suite uses a temporary directory, loopback HTTP fixture and child
+processes that do not access the backend, database, external network or
+SMS transport. It tests healthy completion, failure and restart budget,
+recovery, startup readiness, lock contention, occupied port, stop,
+prelaunch rejection, file permissions and bounded termination.
+
+A separately authorized, isolated FreeBSD DEV runtime test must verify
+the actual configuration, file permissions, binary and config digests,
+lock behavior, readiness, stop, crash recovery and log behavior. Provider
+permission for persistent supervision, worker operation, and reboot
+startup is not established by the presence of Binexec or Cron. Before
+any permanent service is approved, test orphan handling after forced
+supervisor death, provider resource limits, long-lived SSE and database
+recovery. Rollback of a bounded test means stop the owned child, preserve
+the current binary/configuration/database and evidence, and leave the
+proxy and other services unchanged. No automated rollback or restart of
+an earlier binary is authorized.
+
+
+### Hosting-specific fixture port
+
+On shared FreeBSD hosting, an OS-assigned ephemeral port may not be
+available for a subsequent explicit bind. The optional SMSGATE_QA_PORT
+environment variable selects an independently reserved, unused DEV port
+for all socket fixtures. Run sequentially, with the actual DEV backend
+stopped, and only on a reservation approved for this test. Never select
+a port belonging to another service or alter the host's network policy.
+The fixture binds IPv4 loopback, exposes only synthetic HTTP status
+responses at the two health paths, and closes its sockets on completion.
+An existing reverse proxy may forward these synthetic responses.
+No production credentials, backend binaries or database connections
+are used. Default local workstation tests still use ephemeral ports.
+
+The actual supervisor's bind and lock checks are unchanged. The reserved
+port mode must pass the same occupied-port rejection and restart tests;
+there is no bypass on EPERM.
+
+
+### Recovery and resilience fixtures
+
+The supervisor rechecks the stop flag and run deadline after prelaunch
+validation, before spawning a child. This reduces the validation-window
+race; a signal arriving during process creation can still require cleanup.
+Log initialization and teardown remain inside the exclusive lock.
+Tests exercise bounded log rotation and rejection of symlinked log backups.
+
+The extended synthetic suite covers readiness loss after startup and
+recovery within the restart budget, STOP/deadline during validation,
+log retention and permissions, and inherited-lock behavior after abrupt
+death of the synthetic supervisor. The orphan fixture has its own short
+maximum lifetime and a test-only exit marker. No unknown PID is targeted.
+
+Inherited locking is a fail-closed containment mechanism, not automatic
+orphan recovery. Real Go child FD retention, provider behavior after a
+forced supervisor death, and safe operator-led recovery remain separate
+runtime gates. Never remove an active lock file or terminate unrelated
+processes to bypass this condition. The actual backend is not started
+by the fixture suite. No change to deployment, database, worker or cron.
