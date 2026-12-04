@@ -1,5 +1,7 @@
 # Requirements Matrix — SMS Gateway Appliance (MVP)
 
+> **Current status:** this document retains the original baseline and planning scope. See [Project status and evidence register](PROJECT-STATUS.md) for updated work packages, evidence and transport decision gates.
+
 | | |
 |---|---|
 | Scope source | Owner product decisions, 2026-12-03 (replaces the Phase 1 derived list) |

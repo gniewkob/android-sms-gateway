@@ -1,0 +1,36 @@
+# Privacy and retention acceptance — transport neutral
+
+Status: draft design / acceptance criteria; no production implementation claim.
+Applies to any future approved transport and supporting services.
+
+## Principles
+
+Use synthetic data in DEV/QA. Prefer structured, allowlisted operational event codes
+and metadata over raw request, response or exception data. Use a scoped opaque
+correlation reference only where necessary. Avoid logging message contents,
+recipient identifiers, credentials, or raw provider payloads. Treat logs and audit
+records as distinct from the application queue and cost-accounting ledger.
+
+## Acceptance checks
+
+| ID | Control objective | Proposed verification |
+|---|---|---|
+| P1 | Logs contain only necessary operational fields | Synthetic fixtures covering normal, rejected and ambiguous results; assert forbidden marker values are absent. |
+| P2 | Errors and diagnostics preserve confidentiality | Synthetic error and malformed-data fixtures; assert no raw input, credentials or sensitive exception content appears. |
+| P3 | Retention defined separately by data category | Approved retention matrix for operational logs, audit, queue, inbox, reservations and backups; verify deletion boundaries with synthetic records. |
+| P4 | Retention does not weaken cost or uncertain-outcome controls | Synthetic expiry and reconciliation tests; verify required reservation and deduplication history is preserved for the approved horizon. |
+| P5 | Access and exports restricted | Verify authorized access boundaries and sanitized exports in a separately approved integration test. |
+| P6 | Provider terms and privacy obligations assessed | Record selected provider, applicable contractual conditions, permitted purpose, data handling and owner decision before activation. |
+
+## Baseline and decisions
+
+The current log settings specify a 30-day migration default for application logs,
+which is not proof of effective retention for every installation or other stores.
+No final retention values or legal basis are set by this document. Those depend on
+approved purposes, provider terms and applicable obligations. Do not adopt a
+universal duration or silently change existing data retention. Existing controls
+need further acceptance evidence. The test-only reservation fixture is not a
+production ledger or a retention implementation.
+
+The next safe milestone is synthetic acceptance coverage against these criteria,
+not activation of any SMS transport.
