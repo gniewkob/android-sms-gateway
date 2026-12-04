@@ -77,7 +77,12 @@ internal class EmergencyStopAndLimitsTest {
         @Suppress("UNCHECKED_CAST")
         override fun <T> get(key: String, typeOfT: Type): T? = when (val v = map[key]) {
             null -> null
-            is String -> serializer.deserialize<T>(v, typeOfT)
+            is String -> try {
+                serializer.deserialize<T>(v, typeOfT)
+            } catch (e: com.google.gson.JsonParseException) {
+                // PreferencesStorage falls back to the raw string for String reads.
+                if (typeOfT == String::class.java) v as T else throw e
+            }
             else -> v as T
         }
         override fun remove(key: String) {
