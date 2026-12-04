@@ -1,4 +1,4 @@
-// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance event stream transport policy.
+// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance event stream transport policy at request boundary.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.helpers
 
@@ -32,6 +32,10 @@ class SSEManager(
             if (BuildConfig.APPLIANCE) {
                 followRedirects(false)
                 followSslRedirects(false)
+                addInterceptor { chain ->
+                    ApplianceTransportPolicy.requireRequest(chain.request().url)
+                    chain.proceed(chain.request())
+                }
             }
         }
         .readTimeout(1, TimeUnit.HOURS)
