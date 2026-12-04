@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): upstream-only source profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.localserver.routes
 
 import io.ktor.http.HttpStatusCode

@@ -19,4 +19,18 @@ class BuildProfileTest {
         assertEquals(!BuildConfig.APPLIANCE,
             classAvailable("me.capcom.smsgateway.services.FirebasePushReceiver"))
     }
+    @Test
+    fun localServerClassesMatchSelectedBuildProfile() {
+        for (name in listOf(
+            "io.netty.handler.codec.http.HttpRequest",
+            "com.fasterxml.jackson.databind.ObjectMapper",
+            "com.google.common.collect.ImmutableList",
+            "com.auth0.jwt.JWT",
+            "me.capcom.smsgateway.modules.localserver.auth.JwtService",
+            "me.capcom.smsgateway.modules.localserver.routes.MessagesRoutes"
+        )) {
+            assertEquals(name, !BuildConfig.APPLIANCE, classAvailable(name))
+        }
+        assertEquals(true, classAvailable("com.google.common.util.concurrent.ListenableFuture"))
+    }
 }

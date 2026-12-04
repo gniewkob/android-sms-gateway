@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile and transport policy.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies and credential storage.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -30,7 +30,7 @@ android {
 
     defaultConfig {
         applicationId "me.capcom.smsgateway"
-        minSdk 21
+        minSdk (applianceBuild ? 23 : 21)
         targetSdk 33
         versionCode 1
         versionName "1.0.0"
@@ -121,14 +121,16 @@ dependencies {
 
     implementation("io.ktor:ktor-serialization-gson:$ktor_version")
 
-    implementation("io.ktor:ktor-server-core:$ktor_version")
-    implementation("io.ktor:ktor-server-netty:$ktor_version")
-    implementation("io.ktor:ktor-server-compression:$ktor_version")
-    implementation("io.ktor:ktor-server-status-pages:$ktor_version")
-    implementation("io.ktor:ktor-server-content-negotiation:$ktor_version")
-    implementation("io.ktor:ktor-server-call-logging:$ktor_version")
-    implementation("io.ktor:ktor-server-auth:$ktor_version")
-    implementation("io.ktor:ktor-server-auth-jwt:$ktor_version")
+    if (!applianceBuild) {
+        implementation("io.ktor:ktor-server-core:$ktor_version")
+        implementation("io.ktor:ktor-server-netty:$ktor_version")
+        implementation("io.ktor:ktor-server-compression:$ktor_version")
+        implementation("io.ktor:ktor-server-status-pages:$ktor_version")
+        implementation("io.ktor:ktor-server-content-negotiation:$ktor_version")
+        implementation("io.ktor:ktor-server-call-logging:$ktor_version")
+        implementation("io.ktor:ktor-server-auth:$ktor_version")
+        implementation("io.ktor:ktor-server-auth-jwt:$ktor_version")
+    }
 
     implementation("io.ktor:ktor-client-core:$ktor_version")
     implementation("io.ktor:ktor-client-content-negotiation:$ktor_version")
@@ -136,6 +138,10 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:$okhttp_version")
     implementation("com.squareup.okhttp3:okhttp-sse:$okhttp_version")
+    // Minimum patched Okio line for the current Kotlin toolchain; validate resolved graph in QA.
+    if (applianceBuild) {
+        implementation("com.squareup.okio:okio:3.4.0")
+    }
 
     // Kotlin + coroutines
     implementation "androidx.work:work-runtime-ktx:$work_version"

@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): persist the appliance emergency stop synchronously.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.settings
 
 import android.content.SharedPreferences
@@ -12,6 +14,11 @@ class PreferencesStorage(
     private val serializer = serializer ?: ValueSerializer()
 
     override fun <T> set(key: String, value: T) {
+        if (me.capcom.smsgateway.BuildConfig.APPLIANCE && prefix == "messages" && key == "emergency_stop") {
+            require(value is Boolean)
+            check(preferences.edit().putBoolean("$prefix.$key", value).commit())
+            return
+        }
         preferences.edit {
             if (value == null) {
                 remove("${prefix}.${key}")

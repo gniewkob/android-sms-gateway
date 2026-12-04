@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): select protected appliance gateway storage.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.settings
 
 import androidx.preference.PreferenceManager
@@ -30,7 +32,7 @@ val settingsModule = module {
     }
     factory {
         GatewaySettings(
-            PreferencesStorage(get(), "gateway")
+            gatewayStorage(get(), PreferencesStorage(get(), "gateway"))
         )
     }
     factory {
