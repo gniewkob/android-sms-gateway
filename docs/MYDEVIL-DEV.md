@@ -250,3 +250,25 @@ are used. Default local workstation tests still use ephemeral ports.
 The actual supervisor's bind and lock checks are unchanged. The reserved
 port mode must pass the same occupied-port rejection and restart tests;
 there is no bypass on EPERM.
+
+
+### Recovery and resilience fixtures
+
+The supervisor rechecks the stop flag and run deadline after prelaunch
+validation, before spawning a child. This reduces the validation-window
+race; a signal arriving during process creation can still require cleanup.
+Log initialization and teardown remain inside the exclusive lock.
+Tests exercise bounded log rotation and rejection of symlinked log backups.
+
+The extended synthetic suite covers readiness loss after startup and
+recovery within the restart budget, STOP/deadline during validation,
+log retention and permissions, and inherited-lock behavior after abrupt
+death of the synthetic supervisor. The orphan fixture has its own short
+maximum lifetime and a test-only exit marker. No unknown PID is targeted.
+
+Inherited locking is a fail-closed containment mechanism, not automatic
+orphan recovery. Real Go child FD retention, provider behavior after a
+forced supervisor death, and safe operator-led recovery remain separate
+runtime gates. Never remove an active lock file or terminate unrelated
+processes to bypass this condition. The actual backend is not started
+by the fixture suite. No change to deployment, database, worker or cron.
