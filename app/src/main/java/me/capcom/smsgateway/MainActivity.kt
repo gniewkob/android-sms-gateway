@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): route appliance builds to the local setup screen.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway
 
 import android.content.Context
@@ -8,6 +10,7 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.tabs.TabLayoutMediator
 import me.capcom.smsgateway.databinding.ActivityMainBinding
 import me.capcom.smsgateway.ui.HolderFragment
+import me.capcom.smsgateway.ui.ApplianceHomeFragment
 import me.capcom.smsgateway.ui.HomeFragment
 import me.capcom.smsgateway.ui.SettingsFragment
 import me.capcom.smsgateway.helpers.LocaleHelper
@@ -23,6 +26,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (BuildConfig.APPLIANCE) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -32,7 +38,7 @@ class MainActivity : AppCompatActivity() {
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
             when (position) {
                 0 -> tab.apply {
-                    text = getString(R.string.tab_text_home)
+                    text = getString(if (BuildConfig.APPLIANCE) R.string.appliance_title else R.string.tab_text_home)
                     setIcon(R.drawable.ic_home)
                 }
 
@@ -59,17 +65,17 @@ class MainActivity : AppCompatActivity() {
     private fun processIntent(intent: Intent) {
         val tabIndex = intent.getIntExtra(EXTRA_TAB_INDEX, TAB_INDEX_HOME)
 
-        binding.viewPager.currentItem = tabIndex
+        binding.viewPager.currentItem = if (BuildConfig.APPLIANCE) TAB_INDEX_HOME else tabIndex
     }
 
     class FragmentsAdapter(activity: AppCompatActivity) :
         androidx.viewpager2.adapter.FragmentStateAdapter(activity) {
 
-        override fun getItemCount(): Int = 3
+        override fun getItemCount(): Int = if (BuildConfig.APPLIANCE) 1 else 3
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
-                0 -> HomeFragment.newInstance()
+                0 -> if (BuildConfig.APPLIANCE) ApplianceHomeFragment() else HomeFragment.newInstance()
                 1 -> HolderFragment.newInstance()
                 else -> SettingsFragment.newInstance()
             }
