@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup, receiver policy and separate push manifest and local service policy. -->
+<!-- Modified by the gniewkob/android-sms-gateway fork (2026): app backup, receiver policy and separate push manifest and local service policy.; appliance ping service disabled. -->
 <!-- Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -41,7 +41,7 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".modules.ping.services.PingForegroundService"
-            android:enabled="true"
+            android:enabled="${pingServiceEnabled}"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
