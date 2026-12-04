@@ -10,7 +10,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from backend_supervisor import exclusive, supervise, owned_file, stop_child
+from backend_supervisor import exclusive, supervise, owned_file, stop_child, port_free
 
 FAKE = """
 import sys
@@ -28,7 +28,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
     def do_GET(self):
-        self.send_response(503 if mode == "unready" else 200)
+        if self.path not in ("/health/live", "/health/ready"):
+            self.send_response(404)
+        else:
+            self.send_response(503 if mode == "unready" else 200)
         self.end_headers()
 HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 """
@@ -39,9 +42,16 @@ class SupervisorTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            self.port = sock.getsockname()[1]
+        reserved = os.environ.get("SMSGATE_QA_PORT")
+        if reserved is not None:
+            self.port = int(reserved)
+            if not 1024 <= self.port <= 65535:
+                raise ValueError("Dedicated nonprivileged QA port required")
+            self.assertTrue(port_free(self.port), "Reserved QA port unavailable")
+        else:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                self.port = sock.getsockname()[1]
         self.stop = threading.Event()
         self.events = []
         self.env = {"PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"}
@@ -55,14 +65,14 @@ class SupervisorTest(unittest.TestCase):
                          self.events.append, **config)
 
     def test_healthy_window_and_cleanup(self):
-        self.assertEqual(self.run_fake("healthy"), 0)
+        self.assertEqual(self.run_fake("healthy"), 0, self.events)
         self.assertIn("READY", self.events)
         self.assertEqual(self.events[-1], "WINDOW_COMPLETE")
         self.assertEqual(self.events.count("CHILD_STARTED"), 1)
         self.assertEqual(self.events.count("CHILD_STOPPED"), 1)
 
     def test_crash_restarts_and_recovers(self):
-        self.assertEqual(self.run_fake("crash-once", duration=3), 0)
+        self.assertEqual(self.run_fake("crash-once", duration=3), 0, self.events)
         self.assertIn("CHILD_EXITED", self.events)
         self.assertEqual(self.events.count("RESTART_SCHEDULED"), 1)
         self.assertEqual(self.events.count("CHILD_STARTED"), 2)
@@ -82,9 +92,9 @@ class SupervisorTest(unittest.TestCase):
 
     def test_occupied_port_refuses_to_launch(self):
         with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", self.port))
             sock.listen(1)
-            self.port = sock.getsockname()[1]
             self.assertEqual(self.run_fake("healthy"), 1)
             self.assertEqual(self.events, ["START_BLOCKED"])
             self.assertEqual(sock.getsockname()[1], self.port)
@@ -105,7 +115,7 @@ class SupervisorTest(unittest.TestCase):
         result = supervise([sys.executable, "-c", FAKE, str(self.port), "healthy"],
                            self.root, self.env, self.port, 4, self.stop,
                            record, interval=0.05)
-        self.assertEqual(result, 0)
+        self.assertEqual(result, 0, self.events)
         self.assertEqual(self.events[-2:], ["CHILD_STOPPED", "STOPPED"])
         self.assertNotIn("RESTART_SCHEDULED", self.events)
 
