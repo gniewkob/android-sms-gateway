@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Bounded backend supervision
+- Add a Python standard-library DEV supervisor with artifact digest checks, loopback readiness/liveness, cooperative locking, bounded restart budget and sanitized rotating lifecycle logs. Add synthetic process fixtures. No host configuration, deployment or permanent supervision changes.
+
 ### Appliance outbound transport
 - Enforce the approved HTTPS origin and supported mobile API paths at REST and SSE request boundaries. Disable ancillary ping and device webhook scheduling/execution in the appliance profile, including previously scheduled work. Upstream profile remains unchanged. Runtime network evidence pending.
 
