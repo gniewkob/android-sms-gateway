@@ -74,3 +74,6 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ### Segment budget policy (foundation only)
 - Add a pure rolling-window budget decision model and nine synthetic tests. Account in segments multiplied by recipients; retain ambiguous reservations until expiry; reject invalid inputs and future-dated history; guard arithmetic against overflow. No runtime wiring, new settings, schema, transport, or dependency changes. Accepted decisions are not persisted reservations. Future integration requires independent durable history, atomic reservation before side effects, retention across policy changes, fail-closed storage handling, and recovery tests. No operational quota or production-readiness claim.
+
+### Transport-neutral reservation experiment
+- Add an isolated Python/SQLite test fixture for durable budget reservation semantics and a transport decision gate. No application runtime, Android schema, provider, or dispatch changes. The fixture is not a production ledger. Operational transport remains unapproved; defer further transport-specific work.
