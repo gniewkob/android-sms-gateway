@@ -231,3 +231,22 @@ recovery. Rollback of a bounded test means stop the owned child, preserve
 the current binary/configuration/database and evidence, and leave the
 proxy and other services unchanged. No automated rollback or restart of
 an earlier binary is authorized.
+
+
+### Hosting-specific fixture port
+
+On shared FreeBSD hosting, an OS-assigned ephemeral port may not be
+available for a subsequent explicit bind. The optional SMSGATE_QA_PORT
+environment variable selects an independently reserved, unused DEV port
+for all socket fixtures. Run sequentially, with the actual DEV backend
+stopped, and only on a reservation approved for this test. Never select
+a port belonging to another service or alter the host's network policy.
+The fixture binds IPv4 loopback, exposes only synthetic HTTP status
+responses at the two health paths, and closes its sockets on completion.
+An existing reverse proxy may forward these synthetic responses.
+No production credentials, backend binaries or database connections
+are used. Default local workstation tests still use ephemeral ports.
+
+The actual supervisor's bind and lock checks are unchanged. The reserved
+port mode must pass the same occupied-port rejection and restart tests;
+there is no bypass on EPERM.
