@@ -66,3 +66,5 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 - Align all Ktor modules to 2.3.13 and coroutine modules to 1.7.1. Retain the current Kotlin/KSP, AGP, Gradle and Room versions for the first compatibility gate. Full resolved dependency scans, both profile builds/tests and runtime compatibility remain pending. No schema or application source changes.
 
 - Resolve the upstream-only Guava/ListenableFuture capability conflict by selecting the existing full Guava provider, as documented for Guava 32.1.x. No forced version, global exclusion, or appliance dependency change. Verify resolved graphs, duplicate-class checks, compilation, tests and OSV before merge.
+
+- After observed metadata 1.9 incompatibility in Okio 3.7.0 and Kotlin stdlib 1.9.21, align Kotlin plugin to 1.9.21 and KSP to 1.9.21-1.0.16. Retain Gradle, AGP, Room and schema versions; no metadata-check bypass. Kotlin's published full compatibility range ends at AGP 8.1.0 for this plugin series; current AGP 8.1.2 requires actual QA. The upstream-only dependency scan still has advisories; no security clearance is implied.
