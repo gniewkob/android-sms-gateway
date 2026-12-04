@@ -43,4 +43,16 @@ omits arbitrary text, identifiers, provider payloads, and exception objects. Inv
 or inconsistent values become a fixed malformed-input record; unknown extra fields
 are discarded. This is an independent acceptance example, not a change to Android or
 backend logging. Runtime call-site coverage, existing log remediation, access control
-and retention remain unverified. Local fixture execution pending.
+and retention remain unverified. Owner-reported exact-SHA fixture QA PASS on PR #31; individual test output not supplied.
+
+## P3/P4 reference fixture
+
+`python3 scripts/dev/test_retention_policy_fixture.py` evaluates retention eligibility
+on synthetic records in thirteen tests. It checks category-specific durations,
+inclusive expiration boundaries, invalid policy/metadata, future timestamps,
+explicit holds, pending/unknown outcomes and protected accounting/deduplication
+windows. Reservations outside the windows and backups require manual review;
+no deletion is granted or performed. All durations are fictional fixture values,
+not approved retention periods. Runtime policy, trusted clock, complete protection
+metadata, atomic revalidation and actual retention enforcement remain open.
+Local fixture execution pending.
