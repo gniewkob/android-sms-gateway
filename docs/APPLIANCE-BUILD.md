@@ -130,3 +130,27 @@ make the UI a backend-wide authorization control. Other entry points,
 remote setting changes, activation, real SSE connection indicators, and
 recovery remain separate work. Test with an isolated emulator, invalid
 endpoint and synthetic values only. No actual credentials or messages.
+
+
+## Outbound transport boundaries
+
+Appliance REST and SSE OkHttp clients check the actual request origin and
+encoded path before network execution. Only the build-owned HTTPS host on
+port 443 and the supported mobile API paths are allowed. Redirects remain
+disabled. Queries on supported paths are permitted; this is a destination
+policy, not API authorization. System trust anchors remain required.
+
+The ancillary ping service is manifest-disabled and cannot be enabled
+through its appliance settings. Device webhook registration, synchronization,
+emission and both new and previously scheduled webhook dispatch workers are
+disabled in appliance builds. Existing webhook database and preference
+records are not deleted or migrated. The direct webhook HTTP clients are
+not initialized in this profile. Backend-generated notifications and
+health reporting are separate integration work.
+
+This is application-level containment of the reviewed clients, not an OS
+firewall or a complete network audit. DNS, certificate validation, other
+Android components, system/carrier traffic and remaining framework paths
+require separate review and runtime evidence. Verify both build profiles,
+the merged manifest and the isolated emulator fixture. Do not use actual
+credentials, messages, live endpoints or a physical device for these tests.
