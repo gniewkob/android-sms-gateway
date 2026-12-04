@@ -178,3 +178,56 @@ TLS mode, confirmed by its pinned v1.10.1 DSN implementation.
 
 No credentials, live service activation, database modifications or actual
 SMS are included in this build. Targeted fixture tests are not the full suite.
+
+
+## H. Bounded DEV supervision (candidate; no deployment)
+
+`scripts/dev/backend_supervisor.py` provides a foreground supervisor using
+Python 3.11+ standard libraries. It starts only the approved binary in a
+dedicated private directory, verifies the supplied binary and configuration
+SHA-256 before every launch, rejects an unexpected .env, requires JSON
+configuration with the expected private mode and loopback listener, and
+uses a minimal child environment with the host's trusted CA bundle.
+
+The supervisor checks both /health/live and /health/ready on loopback.
+Startup grace is 20 seconds, polling interval 2 seconds, and three
+consecutive failed checks after readiness trigger a restart. There are at
+most three restarts per invocation with exponential backoff; the requested
+run window is capped at 300 seconds (plus bounded probe/termination time).
+SIGINT/SIGTERM request shutdown and suppress restart. Termination addresses
+only the direct subprocess owned by this invocation, not arbitrary PIDs
+or other applications. A private advisory lock is inherited by the child;
+an occupied port blocks launch. These are cooperative single-instance
+controls, not proof of process identity or hard-crash orphan recovery.
+Do not start this candidate alongside a manually launched backend.
+
+Only sanitized supervisor lifecycle events are logged, in a rotating
+64 KiB file with three backups (up to approximately 256 KiB total).
+Raw backend stdout/stderr are discarded deliberately: this avoids copying
+unreviewed application output into persistent logs, but limits diagnostic
+detail. No database or application logs are altered. No maintenance worker,
+migration, daemonization, cron changes or remote deployment are included.
+
+Run the local synthetic fixture suite:
+
+```sh
+python3 scripts/dev/test_backend_supervisor.py
+```
+
+This suite uses a temporary directory, loopback HTTP fixture and child
+processes that do not access the backend, database, external network or
+SMS transport. It tests healthy completion, failure and restart budget,
+recovery, startup readiness, lock contention, occupied port, stop,
+prelaunch rejection, file permissions and bounded termination.
+
+A separately authorized, isolated FreeBSD DEV runtime test must verify
+the actual configuration, file permissions, binary and config digests,
+lock behavior, readiness, stop, crash recovery and log behavior. Provider
+permission for persistent supervision, worker operation, and reboot
+startup is not established by the presence of Binexec or Cron. Before
+any permanent service is approved, test orphan handling after forced
+supervisor death, provider resource limits, long-lived SSE and database
+recovery. Rollback of a bounded test means stop the owned child, preserve
+the current binary/configuration/database and evidence, and leave the
+proxy and other services unchanged. No automated rollback or restart of
+an earlier binary is authorized.
