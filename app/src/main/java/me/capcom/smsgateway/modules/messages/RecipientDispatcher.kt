@@ -21,7 +21,7 @@ import me.capcom.smsgateway.domain.ProcessingState
  *
  * Before step 1 the [gate] is consulted with the number of hand-offs about to happen
  * (1, or every recipient of a batch). If it returns a [Hold] reason (emergency stop, quota
- * exhausted) nothing is written and nothing is handed off - the recipients simply stay
+ * exhausted, outside configured work hours) nothing is written and nothing is handed off - the recipients simply stay
  * `Pending` and are picked up again once the hold is released. [Hold.ExceedsLimit] (a
  * batch larger than the whole limit, which could never be sent) fails the recipients
  * without any hand-off instead of blocking the queue.
@@ -35,6 +35,9 @@ internal class RecipientDispatcher(
     enum class Hold {
         /** Persistent emergency stop is active. */
         EmergencyStop,
+
+        /** Appliance is outside its configured work hours. */
+        OutsideWorkHours,
 
         /** The configured sending limit for the current period has no room for these hand-offs. */
         Quota,
