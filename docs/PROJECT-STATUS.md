@@ -1,6 +1,6 @@
 # Project status and evidence register
 
-Snapshot: 2026-12-04. Reviewed master: `9b6e932c1cd3ca1e8a55cdbb07a435e33a7ccd5e`.
+Snapshot: 2026-12-04. Reviewed master: `8d7d1c1abbd255eaf7bdb50690ee4527eb6dd026`.
 This is a work-package view of the [original roadmap](IMPLEMENTATION-ROADMAP.md)
 and [baseline requirements](REQUIREMENTS-MATRIX.md), not a replacement for them.
 
@@ -39,7 +39,7 @@ These counts are not effort-weighted or a production-readiness percentage.
 | 09 | Keystore token storage (R2-5) | DONE | PR #18 and #25 emulator fixture; token-storage scope only, not all upstream secrets. |
 | 10 | Segment budget policy and fixture | DONE | PR #28/#29: model gates PASS and independent SQLite fixture PASS; not operational enforcement. |
 | 11 | Durable operational budget control | TODO | No approved runtime ledger or integration. |
-| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract in this increment; enforcement and testing pending. |
+| 12 | Privacy and retention (R2-9/10) | PARTIAL | Source review and existing controls; shared privacy acceptance contract merged in PR #30; P1/P2 reference fixture prepared, local execution pending; P3/P4 and operational enforcement pending. |
 | 13 | MyDevil build and DEV smoke | DONE | Pinned appliance backend, local/TLS probe, isolated schema migration and bounded DEV smoke reported PASS; not sustained deployment. |
 | 14 | Supervisor/recovery (R3-4) | PARTIAL | PR #21/#22 synthetic macOS/FreeBSD tests; actual sustained backend runtime unverified. |
 | 15 | REST/SSE integration | PARTIAL | PR #23/#24/#25 synthetic fixtures PASS; end-to-end contract and reconnect not established. |
