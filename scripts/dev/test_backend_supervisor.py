@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 import socket
+import select
+import time
 import subprocess
 import sys
 import tempfile
@@ -10,7 +12,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from backend_supervisor import exclusive, supervise, owned_file, stop_child, port_free
+from backend_supervisor import exclusive, supervise, owned_file, stop_child, port_free, lifecycle_log
 
 FAKE = """
 import sys
@@ -24,14 +26,25 @@ if mode == "crash-once":
     if not marker.exists():
         marker.touch()
         sys.exit(7)
+lose_readiness = False
+if mode == "ready-loss-once":
+    marker = Path("fixture-readiness-lost")
+    lose_readiness = not marker.exists()
+    marker.touch()
 class Handler(BaseHTTPRequestHandler):
+    ready_checks = 0
     def log_message(self, *_):
         pass
     def do_GET(self):
         if self.path not in ("/health/live", "/health/ready"):
             self.send_response(404)
         else:
-            self.send_response(503 if mode == "unready" else 200)
+            if self.path == "/health/ready":
+                Handler.ready_checks += 1
+            failed = mode == "unready" or (
+                lose_readiness and self.path == "/health/ready" and Handler.ready_checks > 2
+            )
+            self.send_response(503 if failed else 200)
         self.end_headers()
 HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 """
@@ -148,6 +161,103 @@ class SupervisorTest(unittest.TestCase):
             stop_child(child, grace=0.1)
             child.terminate.assert_called_once_with()
             child.kill.assert_called_once_with()
+
+
+    def test_readiness_loss_triggers_restart_and_recovery(self):
+        self.assertEqual(self.run_fake("ready-loss-once", duration=3), 0, self.events)
+        self.assertEqual(self.events.count("READY"), 2, self.events)
+        self.assertEqual(self.events.count("HEALTH_FAILURE"), 1, self.events)
+        self.assertEqual(self.events.count("RESTART_SCHEDULED"), 1)
+        self.assertEqual(self.events.count("CHILD_STOPPED"), 2)
+        self.assertEqual(self.events[-1], "WINDOW_COMPLETE")
+
+    def test_stop_during_prelaunch_does_not_spawn(self):
+        with patch("backend_supervisor.subprocess.Popen") as popen:
+            self.assertEqual(self.run_fake("healthy", prelaunch=self.stop.set), 0)
+            popen.assert_not_called()
+        self.assertEqual(self.events, ["STOPPED"])
+
+    def test_deadline_during_prelaunch_does_not_spawn(self):
+        with patch("backend_supervisor.subprocess.Popen") as popen, \
+                patch("backend_supervisor.time.monotonic", side_effect=[0, 0, 3]):
+            self.assertEqual(self.run_fake("healthy", duration=2), 1)
+            popen.assert_not_called()
+        self.assertEqual(self.events, ["START_BLOCKED"])
+
+    def test_lifecycle_log_rotation_and_permissions(self):
+        previous = os.umask(0o077)
+        try:
+            with exclusive(self.root), lifecycle_log(self.root, max_bytes=256, backups=3) as record:
+                for _ in range(100):
+                    record("CHILD_STARTED")
+                record("WINDOW_COMPLETE")
+        finally:
+            os.umask(previous)
+        logs = sorted(self.root.glob("supervisor.log*"))
+        self.assertEqual(len(logs), 4)
+        for log in logs:
+            self.assertLessEqual(log.stat().st_size, 256)
+            self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertIn("WINDOW_COMPLETE", (self.root / "supervisor.log").read_text())
+
+    def test_log_symlink_rejected_without_writing_target(self):
+        target = self.root / "fixture-log-target"
+        target.write_text("unchanged")
+        (self.root / "supervisor.log.1").symlink_to(target)
+        with exclusive(self.root), self.assertRaises(ValueError):
+            with lifecycle_log(self.root):
+                self.fail("Unexpected log initialization")
+        self.assertEqual(target.read_text(), "unchanged")
+        self.assertFalse((self.root / "supervisor.log").exists())
+
+    def test_inherited_lock_survives_supervisor_death(self):
+        # The only forcibly terminated process is this test's own synthetic supervisor.
+        # Its synthetic child has a bounded lifetime and can exit via a fixture marker.
+        child_code = """import time
+from pathlib import Path
+deadline = time.monotonic() + 8
+while not Path("release-child").exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+"""
+        parent_code = """import sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from backend_supervisor import supervise
+root = Path(sys.argv[2])
+supervise([sys.executable, "-c", sys.argv[4]], root, {},
+          int(sys.argv[3]), 6, threading.Event(),
+          lambda event: print(event, flush=True), interval=0.1)
+"""
+        parent = subprocess.Popen(
+            [sys.executable, "-c", parent_code, str(Path(__file__).resolve().parent),
+             str(self.root), str(self.port), child_code],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            env=self.env
+        )
+        try:
+            self.assertTrue(select.select([parent.stdout], [], [], 4)[0],
+                            "Synthetic supervisor did not launch")
+            self.assertEqual(parent.stdout.readline().strip(), "CHILD_STARTED")
+            parent.kill()
+            parent.wait(timeout=3)
+            with self.assertRaises(BlockingIOError):
+                with exclusive(self.root):
+                    self.fail("Inherited lock was released while child remained alive")
+        finally:
+            (self.root / "release-child").touch()
+            if parent.poll() is None:
+                parent.kill()
+                parent.wait(timeout=3)
+            parent.stdout.close()
+            deadline = time.monotonic() + 9
+            while True:
+                try:
+                    with exclusive(self.root):
+                        break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        self.fail("Synthetic child failed to release lock")
+                    time.sleep(0.05)
 
 
 if __name__ == "__main__":
