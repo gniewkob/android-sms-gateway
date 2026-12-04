@@ -1,4 +1,4 @@
-// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance REST transport policy.
+// Modified by the gniewkob/android-sms-gateway fork (2026): enforce appliance REST transport policy at base and request boundaries.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway
 
@@ -44,6 +44,10 @@ class GatewayApi(
                 config {
                     followRedirects(false)
                     followSslRedirects(false)
+                    addInterceptor { chain ->
+                        ApplianceTransportPolicy.requireRequest(chain.request().url)
+                        chain.proceed(chain.request())
+                    }
                 }
             }
         }

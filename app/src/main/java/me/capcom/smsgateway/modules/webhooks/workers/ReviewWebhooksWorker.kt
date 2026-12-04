@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable ancillary webhook review in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.webhooks.workers
 
 import android.content.Context
@@ -21,6 +23,7 @@ class ReviewWebhooksWorker(appContext: Context, params: WorkerParameters) :
     private val notificationsService: NotificationsService by inject()
 
     override suspend fun doWork(): Result {
+        if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return Result.success()
         val webhooks = webHooksService.select(null)
         val smsReceivedWebhooks = webhooks.filter { it.event == WebHookEvent.SmsReceived }
         if (smsReceivedWebhooks.isEmpty()) {
@@ -44,6 +47,7 @@ class ReviewWebhooksWorker(appContext: Context, params: WorkerParameters) :
         private const val NAME = "ReviewWebhooksWorker"
 
         fun start(context: Context) {
+            if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return
             val work = PeriodicWorkRequestBuilder<ReviewWebhooksWorker>(
                 30,
                 TimeUnit.DAYS

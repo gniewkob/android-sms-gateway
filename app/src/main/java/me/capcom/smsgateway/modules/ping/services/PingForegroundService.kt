@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): guard ping service start in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.ping.services
 
 import android.app.Service
@@ -103,6 +105,7 @@ class PingForegroundService : Service() {
 
     companion object {
         fun start(context: Context) {
+            if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return
             val intent = Intent(context, PingForegroundService::class.java)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -1,8 +1,11 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable device webhook processing in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.webhooks
 
 import android.content.Context
 import android.webkit.URLUtil
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
+import me.capcom.smsgateway.BuildConfig
 import me.capcom.smsgateway.R
 import me.capcom.smsgateway.domain.EntitySource
 import me.capcom.smsgateway.helpers.BuildHelper
@@ -34,6 +37,7 @@ class WebHooksService(
     private val eventsReceiver by lazy { EventsReceiver() }
 
     fun start(context: Context) {
+        if (BuildConfig.APPLIANCE) return
         eventsReceiver.start()
         ReviewWebhooksWorker.start(context)
         WebhookQueueProcessorWorker.start(context, webhooksSettings.internetRequired)
@@ -61,6 +65,7 @@ class WebHooksService(
     }
 
     fun sync(source: EntitySource, webHooks: List<WebHookDTO>) {
+        if (BuildConfig.APPLIANCE) return
         val ids = webHooksDao.selectBySource(source).map { it.id }.toSet()
         if (webHooks.any { it.id !in ids && it.event == WebHookEvent.SmsReceived }) {
             notifyUser()
@@ -77,6 +82,7 @@ class WebHooksService(
     }
 
     fun replace(source: EntitySource, webHook: WebHookDTO): WebHookDTO {
+        check(!BuildConfig.APPLIANCE) { "Device webhooks disabled in appliance profile" }
         val isHttps = URLUtil.isHttpsUrl(webHook.url)
         val isHttp = URLUtil.isHttpUrl(webHook.url)
         val isLocalhost = isHttp && URL(webHook.url).host == "127.0.0.1"
@@ -124,6 +130,7 @@ class WebHooksService(
     }
 
     fun emit(context: Context, event: WebHookEvent, payload: Any) {
+        if (BuildConfig.APPLIANCE) return
         val webhooksToProcess = webHooksDao.selectByEvent(event)
         var queuedCount = 0
         var skippedCount = 0

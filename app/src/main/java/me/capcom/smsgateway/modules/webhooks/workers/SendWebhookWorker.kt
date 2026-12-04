@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable direct webhook work in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.webhooks.workers
 
 import android.content.Context
@@ -59,6 +61,7 @@ class SendWebhookWorker(appContext: Context, params: WorkerParameters) :
     private val storage: TemporaryStorage by inject()
 
     override suspend fun doWork(): ListenableWorker.Result {
+        if (BuildConfig.APPLIANCE) return ListenableWorker.Result.failure()
         val storageKey = inputData.getString(INPUT_STORAGE_KEY)
         val payload = storageKey?.let {
             storage.get(it)
@@ -181,22 +184,25 @@ class SendWebhookWorker(appContext: Context, params: WorkerParameters) :
         return ForegroundInfo(notificationId, notification)
     }
 
-    private val client = HttpClient(OkHttp) {
-        install(HttpTimeout) {
-            requestTimeoutMillis = 30000
-            connectTimeoutMillis = 5000
-            socketTimeoutMillis = 5000
-        }
-        install(ContentNegotiation) {
-            gson {
-                configure()
+    private val client by lazy {
+        check(!BuildConfig.APPLIANCE)
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 30000
+                connectTimeoutMillis = 5000
+                socketTimeoutMillis = 5000
             }
-        }
-        install(DefaultRequest) {
-            userAgent("${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
-        }
-        install(PayloadSingingPlugin) {
-            secretKeyProvider = { settings.signingKey }
+            install(ContentNegotiation) {
+                gson {
+                    configure()
+                }
+            }
+            install(DefaultRequest) {
+                userAgent("${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
+            }
+            install(PayloadSingingPlugin) {
+                secretKeyProvider = { settings.signingKey }
+            }
         }
     }
 
@@ -215,6 +221,7 @@ class SendWebhookWorker(appContext: Context, params: WorkerParameters) :
             data: WebHookEventDTO,
             internetRequired: Boolean,
         ) {
+            if (BuildConfig.APPLIANCE) return
             val logsService = get<LogsService>()
 
             // Enqueue the webhook event to the persistent queue
