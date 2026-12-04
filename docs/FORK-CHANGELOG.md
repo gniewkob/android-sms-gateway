@@ -6,6 +6,9 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ## Unreleased
 
+### Appliance operator setup UI
+- Appliance-only local setup screen with redacted credential state, system connectivity and worker indicators, cloud message counts, and persistent STOP assertion. No registration, activation or STOP release on this screen. Upstream navigation unchanged. Android runtime validation pending.
+
 ### Appliance gateway credential storage
 - Protect device registration records and private registration tokens with a host-scoped Android Keystore AES-GCM key. Appliance requires API 23; upstream stays on API 21. No plaintext fallback or automatic legacy credential migration. JVM and emulator fixtures added; runtime acceptance pending.
 
