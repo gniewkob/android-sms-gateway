@@ -449,6 +449,7 @@ class WebhookQueueProcessorWorker(
      * HTTP client with the same configuration as the original SendWebhookWorker.
      */
     private val client by lazy {
+        check(!BuildConfig.APPLIANCE)
         HttpClient(OkHttp) {
             install(HttpTimeout) {
                 requestTimeoutMillis = PROCESSING_TIMEOUT_MS
