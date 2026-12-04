@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport and server dependencies.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies and credential storage.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -30,7 +30,7 @@ android {
 
     defaultConfig {
         applicationId "me.capcom.smsgateway"
-        minSdk 21
+        minSdk (applianceBuild ? 23 : 21)
         targetSdk 33
         versionCode 1
         versionName "1.0.0"
