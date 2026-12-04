@@ -1,5 +1,5 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): Room migration-test support
-// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies and credential storage.
+// (room-testing for androidTest, schemas as androidTest assets); separate appliance build profile, transport, server dependencies, credential storage and ancillary service profile.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 plugins {
     id 'com.android.application'
@@ -36,7 +36,7 @@ android {
         versionName "1.0.0"
         buildConfigField "boolean", "APPLIANCE", applianceBuild.toString()
         buildConfigField "String", "APPLIANCE_HOST", '"' + (applianceBuild ? applianceHost : '') + '"'
-        manifestPlaceholders = [localServerEnabled: (!applianceBuild).toString()]
+        manifestPlaceholders = [localServerEnabled: (!applianceBuild).toString(), pingServiceEnabled: (!applianceBuild).toString()]
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
