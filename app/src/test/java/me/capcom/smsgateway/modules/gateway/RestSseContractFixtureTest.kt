@@ -2,13 +2,15 @@ package me.capcom.smsgateway.modules.gateway
 
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import me.capcom.smsgateway.extensions.configure
 import me.capcom.smsgateway.modules.events.ExternalEventType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
@@ -17,7 +19,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
-import java.net.InetSocketAddress
+import java.net.InetAddress
 import java.net.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -38,46 +40,41 @@ class RestSseContractFixtureTest {
     private val queueStatus = AtomicInteger(200)
     private val streamMediaType = AtomicReference("text/event-stream")
     private val lastQuery = AtomicReference<String?>()
-    private lateinit var server: HttpServer
+    private lateinit var server: MockWebServer
     private lateinit var client: OkHttpClient
     private lateinit var base: String
 
     @Before
     fun startFixture() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        base = "http://127.0.0.1:" + server.address.port + prefix
-        server.createContext("/") { exchange ->
-            try {
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
                 requestCount.incrementAndGet()
-                if (exchange.requestMethod != "GET") {
-                    reply(exchange, 405, "text/plain", "")
-                } else if (exchange.requestHeaders.getFirst("Authorization") != fixtureAuthorization) {
-                    reply(exchange, 401, "application/json", "{}")
-                } else {
-                    when (exchange.requestURI.path) {
-                        "$prefix/message" -> {
-                            lastQuery.set(exchange.requestURI.rawQuery)
-                            val status = queueStatus.get()
-                            if (status == 302) {
-                                exchange.responseHeaders.set("Location", "$base/denied")
-                            }
-                            reply(exchange, status, "application/json",
-                                if (status == 200) "[]" else "{}")
-                        }
-                        "$prefix/events" -> {
-                            streamCount.incrementAndGet()
-                            val payload = ":keepalive\n\n" +
-                                "event: SettingsUpdated\ndata: {}\n\n"
-                            reply(exchange, 200, streamMediaType.get(), payload)
-                        }
-                        else -> reply(exchange, 404, "text/plain", "")
-                    }
+                if (request.method != "GET") return reply(405, "text/plain", "")
+                if (request.getHeader("Authorization") != fixtureAuthorization) {
+                    return reply(401, "application/json", "{}")
                 }
-            } finally {
-                exchange.close()
+                val url = request.requestUrl ?: return reply(400, "text/plain", "")
+                return when (url.encodedPath) {
+                    "$prefix/message" -> {
+                        lastQuery.set(url.encodedQuery)
+                        val status = queueStatus.get()
+                        reply(status, "application/json", if (status == 200) "[]" else "{}")
+                            .apply {
+                                if (status == 302) setHeader("Location", "$base/denied")
+                            }
+                    }
+                    "$prefix/events" -> {
+                        streamCount.incrementAndGet()
+                        reply(200, streamMediaType.get(),
+                            ":keepalive\n\n" + "event: SettingsUpdated\ndata: {}\n\n")
+                    }
+                    else -> reply(404, "text/plain", "")
+                }
             }
         }
-        server.start()
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        base = "http://127.0.0.1:" + server.port + prefix
         client = OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .followRedirects(false)
@@ -90,7 +87,7 @@ class RestSseContractFixtureTest {
                 val request = chain.request()
                 val url = request.url
                 if (url.scheme != "http" || url.host != "127.0.0.1" ||
-                    url.port != server.address.port || request.method != "GET" ||
+                    url.port != server.port || request.method != "GET" ||
                     url.encodedPath !in setOf("$prefix/message", "$prefix/events")) {
                     throw IOException("Outside synthetic fixture")
                 }
@@ -106,15 +103,13 @@ class RestSseContractFixtureTest {
             client.connectionPool.evictAll()
             client.dispatcher.executorService.shutdownNow()
         }
-        if (::server.isInitialized) server.stop(0)
+        if (::server.isInitialized) server.shutdown()
     }
 
-    private fun reply(exchange: HttpExchange, status: Int, media: String, payload: String) {
-        val bytes = payload.toByteArray(Charsets.UTF_8)
-        exchange.responseHeaders.set("Content-Type", media)
-        exchange.sendResponseHeaders(status, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
-    }
+    private fun reply(status: Int, media: String, payload: String): MockResponse =
+        MockResponse().setResponseCode(status)
+            .setHeader("Content-Type", media)
+            .setBody(payload)
 
     private fun request(path: String, authorization: String? = fixtureAuthorization): Request =
         Request.Builder().url(base + path).apply {
