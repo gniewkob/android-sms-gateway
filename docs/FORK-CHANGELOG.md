@@ -50,3 +50,6 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 - Add a pure private endpoint validation policy and synthetic regression tests; runtime integration remains pending.
 - Align the private endpoint validator with the selected backend's default `/api/mobile/v1` prefix; add regression coverage for the former path.
 - Prepare a local-only, pinned FreeBSD amd64 backend build with checksum evidence; no service startup or deployment.
+
+### REST/SSE contract fixtures
+- Add local JVM loopback fixtures for read-only REST status/empty queue decoding and actual OkHttp SSE parsing with explicit re-open. No production transport changes; real integration and automatic reconnect remain unverified.
