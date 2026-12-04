@@ -1,3 +1,5 @@
+// Modified by the gniewkob/android-sms-gateway fork (2026): disable device webhook synchronization in appliance profile.
+// Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.gateway.workers
 
 import android.content.Context
@@ -22,6 +24,7 @@ import java.util.concurrent.TimeUnit
 class WebhooksUpdateWorker(appContext: Context, params: WorkerParameters) :
     CoroutineWorker(appContext, params), KoinComponent {
     override suspend fun doWork(): Result {
+        if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return Result.success()
         val gatewaySvc: GatewayService = get()
         val webhookSvc: WebHooksService = get()
 
@@ -49,6 +52,7 @@ class WebhooksUpdateWorker(appContext: Context, params: WorkerParameters) :
         private const val NAME = "WebhooksUpdateWorker"
 
         fun start(context: Context) {
+            if (me.capcom.smsgateway.BuildConfig.APPLIANCE) return
             val work = PeriodicWorkRequestBuilder<WebhooksUpdateWorker>(
                 24,
                 TimeUnit.HOURS
