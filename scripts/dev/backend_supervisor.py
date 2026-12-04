@@ -84,7 +84,7 @@ def stop_child(child, grace=5):
 
 def supervise(command, directory, env, port, duration, stop, record,
               *, startup=20, interval=2, failures=3, restart_limit=3, backoff=2,
-              held_lock=None):
+              held_lock=None, prelaunch=lambda: None):
     """Own only our Popen child. Return 0 on bounded healthy completion or clean stop,
     nonzero on exhausted budget, occupied port or process that never became ready."""
     deadline = time.monotonic() + duration
@@ -96,6 +96,7 @@ def supervise(command, directory, env, port, duration, stop, record,
             if time.monotonic() >= deadline or not port_free(port):
                 record("START_BLOCKED")
                 return 1
+            prelaunch()
             child = subprocess.Popen(command, cwd=directory, env=env,
                                      stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -153,6 +154,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--binary-sha256", required=True)
+    parser.add_argument("--config-sha256", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--duration", type=int, required=True)
     parser.add_argument("--authorized-dev-window", action="store_true")
@@ -167,8 +169,13 @@ def main():
     directory = directory.resolve()
     binary = owned_file(directory / "sms-gateway")
     config = owned_file(directory / "config.yml", private=True)
-    if digest(binary) != args.binary_sha256 or (directory / ".env").exists():
-        raise ValueError("Binary mismatch or unexpected environment file")
+    def prelaunch():
+        owned_file(binary)
+        owned_file(config, private=True)
+        if (digest(binary) != args.binary_sha256 or digest(config) != args.config_sha256
+                or os.path.lexists(directory / ".env")):
+            raise ValueError("Artifact mismatch or unexpected environment file")
+    prelaunch()
     # Existing DEV configuration is JSON (valid YAML); reject other shapes.
     data = json.loads(config.read_text())
     if data["http"]["listen"] != f"127.0.0.1:{args.port}" or data["gateway"]["mode"] != "private":
@@ -192,7 +199,7 @@ def main():
                "CONFIG_PATH": str(config)}
         try:
             return supervise([str(binary), "start"], directory, env, args.port,
-                             args.duration, stop, logger.info, held_lock=lock)
+                             args.duration, stop, logger.info, held_lock=lock, prelaunch=prelaunch)
         finally:
             handler.close()
 
