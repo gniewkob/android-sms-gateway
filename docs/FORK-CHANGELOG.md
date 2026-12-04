@@ -61,3 +61,6 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 - Add local JVM loopback fixtures for read-only REST status/empty queue decoding and actual OkHttp SSE parsing with explicit re-open. No production transport changes; real integration and automatic reconnect remain unverified.
 
 - Repair Android JVM test compilation by replacing the JDK HTTP server fixture with test-only MockWebServer aligned to OkHttp 4.10.0. Preserve all eight cases and loopback restrictions.
+
+### Ktor maintenance candidate
+- Align all Ktor modules to 2.3.13 and coroutine modules to 1.7.1. Retain the current Kotlin/KSP, AGP, Gradle and Room versions for the first compatibility gate. Full resolved dependency scans, both profile builds/tests and runtime compatibility remain pending. No schema or application source changes.
