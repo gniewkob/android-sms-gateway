@@ -184,22 +184,25 @@ class SendWebhookWorker(appContext: Context, params: WorkerParameters) :
         return ForegroundInfo(notificationId, notification)
     }
 
-    private val client = HttpClient(OkHttp) {
-        install(HttpTimeout) {
-            requestTimeoutMillis = 30000
-            connectTimeoutMillis = 5000
-            socketTimeoutMillis = 5000
-        }
-        install(ContentNegotiation) {
-            gson {
-                configure()
+    private val client by lazy {
+        check(!BuildConfig.APPLIANCE)
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 30000
+                connectTimeoutMillis = 5000
+                socketTimeoutMillis = 5000
             }
-        }
-        install(DefaultRequest) {
-            userAgent("${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
-        }
-        install(PayloadSingingPlugin) {
-            secretKeyProvider = { settings.signingKey }
+            install(ContentNegotiation) {
+                gson {
+                    configure()
+                }
+            }
+            install(DefaultRequest) {
+                userAgent("${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}")
+            }
+            install(PayloadSingingPlugin) {
+                secretKeyProvider = { settings.signingKey }
+            }
         }
     }
 
