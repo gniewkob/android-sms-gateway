@@ -59,3 +59,5 @@ upstream file also carries an in-file Apache 2.0 §4(b) notice.
 
 ### REST/SSE contract fixtures
 - Add local JVM loopback fixtures for read-only REST status/empty queue decoding and actual OkHttp SSE parsing with explicit re-open. No production transport changes; real integration and automatic reconnect remain unverified.
+
+- Repair Android JVM test compilation by replacing the JDK HTTP server fixture with test-only MockWebServer aligned to OkHttp 4.10.0. Preserve all eight cases and loopback restrictions.
