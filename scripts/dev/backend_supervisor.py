@@ -97,6 +97,12 @@ def supervise(command, directory, env, port, duration, stop, record,
                 record("START_BLOCKED")
                 return 1
             prelaunch()
+            if stop.is_set():
+                record("STOPPED")
+                return 0
+            if time.monotonic() >= deadline:
+                record("START_BLOCKED")
+                return 1
             child = subprocess.Popen(command, cwd=directory, env=env,
                                      stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -150,6 +156,25 @@ def supervise(command, directory, env, port, duration, stop, record,
     return 1
 
 
+@contextlib.contextmanager
+def lifecycle_log(directory, *, max_bytes=65536, backups=3):
+    """Call under the exclusive lock. Only fixed lifecycle events are recorded."""
+    for suffix in [""] + [f".{n}" for n in range(1, backups + 1)]:
+        path = directory / ("supervisor.log" + suffix)
+        if path.exists() or path.is_symlink():
+            owned_file(path, private=True)
+    logger = logging.Logger("supervisor")
+    handler = RotatingFileHandler(directory / "supervisor.log",
+                                  maxBytes=max_bytes, backupCount=backups)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    logger.addHandler(handler)
+    try:
+        yield logger.info
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
@@ -182,26 +207,15 @@ def main():
         raise ValueError("Unexpected listener or mode")
     if not Path(CA).is_file():
         raise ValueError("System CA unavailable")
-    with exclusive(directory) as lock:
-        for suffix in ("", ".1", ".2", ".3"):
-            path = directory / ("supervisor.log" + suffix)
-            if path.exists() or path.is_symlink():
-                owned_file(path, private=True)
-        logger = logging.Logger("supervisor")
-        handler = RotatingFileHandler(directory / "supervisor.log", maxBytes=65536, backupCount=3)
-        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
-        logger.addHandler(handler)
+    with exclusive(directory) as lock, lifecycle_log(directory) as record:
         stop = threading.Event()
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: stop.set())
         env = {"HOME": str(Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin",
                "TZ": "UTC", "SSL_CERT_FILE": CA, "SSL_CERT_DIR": "/etc/ssl/certs",
                "CONFIG_PATH": str(config)}
-        try:
-            return supervise([str(binary), "start"], directory, env, args.port,
-                             args.duration, stop, logger.info, held_lock=lock, prelaunch=prelaunch)
-        finally:
-            handler.close()
+        return supervise([str(binary), "start"], directory, env, args.port,
+                         args.duration, stop, record, held_lock=lock, prelaunch=prelaunch)
 
 
 if __name__ == "__main__":
