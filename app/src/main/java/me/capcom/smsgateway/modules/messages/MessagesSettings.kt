@@ -1,4 +1,4 @@
-// Modified by the gniewkob/android-sms-gateway fork (2026): persistent emergency_stop setting.
+// Modified by the gniewkob/android-sms-gateway fork (2026): persistent emergency_stop setting; injectable work-hours clock.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
@@ -77,10 +77,8 @@ class MessagesSettings(
     val workHoursEnd: String
         get() = storage.get(WORK_HOURS_END) ?: "19:00"
 
-    private fun isInWorkHours(): Boolean {
+    internal fun isInWorkHours(now: java.util.Calendar = java.util.Calendar.getInstance()): Boolean {
         if (!workHoursEnabled) return true
-
-        val now = java.util.Calendar.getInstance()
         val nowMinutes =
             now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
         val startMinutes = parseTimeMinutes(workHoursStart)
@@ -97,15 +95,14 @@ class MessagesSettings(
 
     fun nextWorkHoursStart(): Long? {
         if (!workHoursEnabled) return null
-        if (isInWorkHours()) return null
-
         val now = java.util.Calendar.getInstance()
+        if (isInWorkHours(now)) return null
         val nowMinutes =
             now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
         val startMinutes = parseTimeMinutes(workHoursStart)
         val endMinutes = parseTimeMinutes(workHoursEnd)
 
-        val todayStart = java.util.Calendar.getInstance().apply {
+        val todayStart = (now.clone() as java.util.Calendar).apply {
             set(java.util.Calendar.HOUR_OF_DAY, startMinutes / 60)
             set(java.util.Calendar.MINUTE, startMinutes % 60)
             set(java.util.Calendar.SECOND, 0)

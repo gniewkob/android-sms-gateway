@@ -77,7 +77,12 @@ internal class EmergencyStopAndLimitsTest {
         @Suppress("UNCHECKED_CAST")
         override fun <T> get(key: String, typeOfT: Type): T? = when (val v = map[key]) {
             null -> null
-            is String -> serializer.deserialize<T>(v, typeOfT)
+            is String -> try {
+                serializer.deserialize<T>(v, typeOfT)
+            } catch (e: com.google.gson.JsonParseException) {
+                // PreferencesStorage falls back to the raw string for String reads.
+                if (typeOfT == String::class.java) v as T else throw e
+            }
             else -> v as T
         }
         override fun remove(key: String) {
@@ -191,6 +196,59 @@ internal class EmergencyStopAndLimitsTest {
         assertEquals(RecipientDispatcher.Hold.EmergencyStop, service.holdReason())
         assertEquals(Status.WARN, service.healthCheck().getValue("emergency_stop").status)
         assertEquals(1L, service.healthCheck().getValue("emergency_stop").observedValue)
+    }
+    //#endregion
+
+    //#region Work hours
+    private fun workHoursSettings(start: String, end: String): MessagesSettings =
+        MessagesSettings(PersistentKv()).apply {
+            import(mapOf("work_hours_enabled" to true, "work_hours_start" to start, "work_hours_end" to end))
+        }
+
+    private fun clock(hour: Int, minute: Int): java.util.Calendar =
+        java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 4, hour, minute)
+        }
+
+    @Test
+    fun workHoursPriorityPolicyMatchesProfile() {
+        assertTrue(respectsWorkHours(Message.PRIORITY_DEFAULT))
+        assertEquals(me.capcom.smsgateway.BuildConfig.APPLIANCE, respectsWorkHours(Message.PRIORITY_EXPEDITED))
+    }
+
+    @Test
+    fun workHoursGateRespectsStartEndAndOvernightWindows() {
+        val expected = if (me.capcom.smsgateway.BuildConfig.APPLIANCE) RecipientDispatcher.Hold.OutsideWorkHours else null
+        val day = serviceWith(FakeMessagesDao(), workHoursSettings("09:00", "19:00"))
+        assertEquals(expected, day.holdReason(now = clock(8, 59)))
+        assertNull(day.holdReason(now = clock(9, 0)))
+        assertNull(day.holdReason(now = clock(18, 59)))
+        assertEquals(expected, day.holdReason(now = clock(19, 0)))
+        val night = serviceWith(FakeMessagesDao(), workHoursSettings("22:00", "06:00"))
+        assertNull(night.holdReason(now = clock(23, 0)))
+        assertNull(night.holdReason(now = clock(5, 59)))
+        assertEquals(expected, night.holdReason(now = clock(6, 0)))
+        assertNull(night.holdReason(now = clock(22, 0)))
+    }
+
+    @Test
+    fun workHoursGateBlocksSyntheticHandOffInAppliance() = runBlocking {
+        org.junit.Assume.assumeTrue(me.capcom.smsgateway.BuildConfig.APPLIANCE)
+        val dao = FakeMessagesDao()
+        dao.seed("hours", seedRecipients = listOf(phone to ProcessingState.Pending))
+        val service = serviceWith(dao, workHoursSettings("09:00", "19:00"))
+        val dispatcher = RecipientDispatcher(MessageStateService(dao, EventBus())) {
+            service.holdReason(it, clock(19, 0))
+        }
+        var handOffs = 0
+        assertEquals(RecipientDispatcher.Outcome.Held(RecipientDispatcher.Hold.OutsideWorkHours),
+            dispatcher.dispatch("hours", phone) { handOffs++ })
+        assertEquals(RecipientDispatcher.Outcome.Held(RecipientDispatcher.Hold.OutsideWorkHours),
+            dispatcher.dispatchAll("hours", 1) { handOffs++ })
+        assertEquals(0, handOffs)
+        assertEquals(ProcessingState.Pending, dao.recipientState("hours", phone))
+        assertTrue(dao.recipientHistory.isEmpty())
     }
     //#endregion
 

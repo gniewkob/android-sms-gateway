@@ -1,6 +1,6 @@
 // Modified by the gniewkob/android-sms-gateway fork (2026): durable dispatch tracking
 // (Dispatching before hand-off, recovery to Unknown, no resend of ambiguous sends);
-// persistent emergency stop; sending limit independent of priority; settings wake scheduling.
+// persistent emergency stop; sending limit independent of priority; settings wake scheduling; appliance work-hours guard.
 // Upstream: capcom6/android-sms-gateway. Licensed under the Apache License 2.0.
 package me.capcom.smsgateway.modules.messages
 
@@ -24,6 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.capcom.smsgateway.BuildConfig
 import me.capcom.smsgateway.data.dao.MessagesDao
 import me.capcom.smsgateway.data.entities.Message
 import me.capcom.smsgateway.data.entities.MessageWithRecipients
@@ -52,6 +53,9 @@ import kotlin.coroutines.coroutineContext
 
 /** Fork: longest uninterrupted wait for the sending limit before settings are re-read. */
 private const val LIMIT_RECHECK_MS = 60_000L
+
+internal fun respectsWorkHours(priority: Byte): Boolean =
+    BuildConfig.APPLIANCE || priority < Message.PRIORITY_EXPEDITED
 
 class MessagesService(
     private val context: Context,
@@ -174,7 +178,7 @@ class MessagesService(
                 throw ConflictException()
             }
 
-            val workHoursStart = if (priority < Message.PRIORITY_EXPEDITED) {
+            val workHoursStart = if (respectsWorkHours(priority)) {
                 settings.nextWorkHoursStart()
             } else {
                 null
@@ -368,8 +372,8 @@ class MessagesService(
                     continue
                 }
 
-                // skip work hours for expedited messages
-                if (priority < Message.PRIORITY_EXPEDITED && applyWorkHoursLimit(generation)) {
+                // Appliance work hours apply to all priorities; retain upstream semantics otherwise.
+                if (respectsWorkHours(priority) && applyWorkHoursLimit(generation)) {
                     continue
                 }
 
@@ -468,8 +472,12 @@ class MessagesService(
     }
 
     /** Fork: gate consulted by the dispatcher right before each hand-off. */
-    internal fun holdReason(handOffs: Int = 1): RecipientDispatcher.Hold? = when {
+    internal fun holdReason(
+        handOffs: Int = 1,
+        now: java.util.Calendar = java.util.Calendar.getInstance(),
+    ): RecipientDispatcher.Hold? = when {
         settings.emergencyStop -> RecipientDispatcher.Hold.EmergencyStop
+        BuildConfig.APPLIANCE && !settings.isInWorkHours(now) -> RecipientDispatcher.Hold.OutsideWorkHours
         settings.limitEnabled && handOffs > settings.limitValue -> RecipientDispatcher.Hold.ExceedsLimit
         quotaWaitMs(handOffs) != null -> RecipientDispatcher.Hold.Quota
         else -> null
@@ -478,8 +486,8 @@ class MessagesService(
     /**
      * Delays message sending until work hours start if outside work hours.
      *
-     * @return `true` if the current message should be skipped because due
-     * expedited messages must be sent first
+     * @return `true` if the current message should be reselected after waiting,
+     * or (upstream only) due expedited messages must be sent first
      */
     private suspend fun applyWorkHoursLimit(generation: Long): Boolean {
         val nextStart = settings.nextWorkHoursStart() ?: return false
@@ -488,7 +496,7 @@ class MessagesService(
         if (delayMs > 0) {
             val shouldDelay = synchronized(sendWorkerLock) {
                 if (generation != settingsWakeGeneration || !coroutineContext.isActive) return true
-                if (dao.countExpeditedDue(Message.PRIORITY_EXPEDITED, Date()) > 0) {
+                if (!BuildConfig.APPLIANCE && dao.countExpeditedDue(Message.PRIORITY_EXPEDITED, Date()) > 0) {
                     logsService.insert(
                         LogEntry.Priority.DEBUG,
                         MODULE_NAME,
@@ -504,7 +512,7 @@ class MessagesService(
                 delay(delayMs)
             }
 
-            return !shouldDelay
+            return BuildConfig.APPLIANCE || !shouldDelay
         }
 
         return false
@@ -514,6 +522,8 @@ class MessagesService(
      * @return `true` if message was sent
      */
     private suspend fun sendMessage(request: StoredSendRequest): Boolean {
+        // Recheck the appliance window after acquiring the send mutex, before preparation.
+        if (BuildConfig.APPLIANCE && !settings.isInWorkHours()) return false
         // Re-check state under the send mutex: while we waited for the slot,
         // another worker may have already sent this message (REPLACE race,
         // #476) or it may have been cancelled while in queue. A missing row is
@@ -771,7 +781,7 @@ class MessagesService(
                     }
                     RecipientDispatcher.Outcome.Skipped -> Unit
                     // Held: nothing written, recipient stays Pending; the worker loop waits
-                    // for the limit or stops on the emergency stop before the next pass.
+                    // for the limit/work hours or stops on the emergency stop before the next pass.
                     is RecipientDispatcher.Outcome.Held -> Unit
                 }
             }
